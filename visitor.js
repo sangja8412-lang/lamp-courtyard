@@ -280,12 +280,13 @@ export function createVisitor(T, seedOrOptions = {}) {
     clothMat.side = THREE.DoubleSide;
     clothMat.roughness = 0.86;
 
-    const AMAX = 1.04;   // 앞면을 감싸는 반각(라디안) — 팔 소매 앞에서 멈춘다
+    const AMAX = 0.94;   // 앞면을 감싸는 반각(라디안) — 팔 소매 앞에서 멈춘다
     const SU = 26;
     const SV = 6;
     const LIFT = 0.007;  // 몸통에서 띄우는 두께(옷이 겹친 두께)
-    const topAt = (u) => 0.238 - 0.042 * u * u;      // 목선 쪽 가장자리
-    const bottomAt = (u) => 0.096 + 0.076 * u * u;   // 가슴 아래로 드리운 자락
+    const topAt = (u) => 0.228 - 0.032 * u * u;      // 목선 아래 가장자리
+    // 오른쪽 자락만 길게 늘어뜨려 천이 한쪽으로 흘러내린 모양을 만든다
+    const bottomAt = (u) => 0.112 + 0.058 * u * u - 0.085 * Math.pow(Math.max(0, u), 3);
 
     const pos = [];
     const uv = [];
@@ -319,16 +320,6 @@ export function createVisitor(T, seedOrOptions = {}) {
     cloth.castShadow = false;
     cloth.receiveShadow = true;
     spine.add(cloth);
-
-    // 옆구리에 늘어뜨린 자락 — 몸통 곡면에 닿도록 붙여 둔다
-    const tailA = 0.98;
-    const tailY = 0.10;
-    const tailR = bodyRadius(tailY) + 0.02;
-    const clothEnd = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.11, 5, 10), clothMat);
-    clothEnd.position.set(tailR * Math.sin(tailA), tailY, -tailR * Math.cos(tailA) * 0.94);
-    clothEnd.rotation.z = -0.16;
-    clothEnd.rotation.x = 0.08;
-    spine.add(clothEnd);
   }
 
   // 마리골드 화환 — 목선에서 가슴으로 한 줄 드리운 작은 주황 꽃들
