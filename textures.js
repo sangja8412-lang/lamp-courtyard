@@ -116,6 +116,43 @@ function stone() {
   return { map: c, bump };
 }
 
+/* -------------------------------- paving -------------------------------- */
+
+/** Warm sandstone paving: large square slabs, thin joints, gentle tone shifts. */
+function paving() {
+  const S = 512;
+  const c = canvas(S, S);
+  const ctx = c.getContext('2d');
+  const n = noiseField(S, 4, 313);
+  const rand = mulberry32(88);
+  const cols = 4;
+  const rows = 4;
+  const bw = S / cols;
+  const bh = S / rows;
+  const img = ctx.createImageData(S, S);
+  const tones = new Float32Array(cols * rows);
+  for (let i = 0; i < tones.length; i += 1) tones[i] = 0.9 + rand() * 0.18;
+  for (let y = 0; y < S; y += 1) {
+    const row = (y / bh) | 0;
+    const ly = y - row * bh;
+    for (let x = 0; x < S; x += 1) {
+      const col = (x / bw) | 0;
+      const lx = x - col * bw;
+      const edge = Math.min(lx, ly, bw - lx, bh - ly);
+      const joint = edge < 2.4;
+      const v = (0.82 + n[y * S + x] * 0.22) * tones[row * cols + col] * (joint ? 0.72 : 1);
+      const grain = 0.97 + rand() * 0.06;
+      const i = (y * S + x) * 4;
+      img.data[i] = Math.min(255, v * 255 * 1.02 * grain);
+      img.data[i + 1] = Math.min(255, v * 255 * 0.95 * grain);
+      img.data[i + 2] = Math.min(255, v * 255 * 0.86 * grain);
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
 /* --------------------------------- marble -------------------------------- */
 
 function marble(seed = 12, base = [232, 225, 212], vein = [120, 116, 112]) {
@@ -650,6 +687,7 @@ export function createTextures(renderer) {
     marble: make(marble()),
     marbleWhite: make(marble(77, [244, 241, 234], [150, 148, 146])),
     sandstone: make(marble(19, [222, 178, 142], [176, 122, 92])),
+    paving: make(paving()),
     wood: make(wood(21, [128, 86, 55])),
     woodDark: make(wood(35, [86, 62, 44])),
     cobble: make(cobbles()),
