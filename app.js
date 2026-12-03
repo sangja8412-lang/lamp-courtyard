@@ -299,12 +299,12 @@ function applyPose(dt) {
       target.headX += reachT * 0.1;
     } else if (id === 'water') {
       const kneel = Math.min(1, t / 0.5) * (t < 1.4 ? 1 : Math.max(0, 1 - (t - 1.4) / 0.6));
-      target.crouch += kneel * 0.95;
-      target.armR -= kneel * 1.15;
-      target.armRz = 0.06 + kneel * 0.1;
-      target.elbowR += kneel * 0.18;
-      target.spineX += kneel * 0.34;
-      target.headX += kneel * 0.22;
+      target.crouch += kneel * 1.02;
+      target.armR -= kneel * 1.38;      // 손을 물 쪽으로 더 뻗어 난간 위로 넘긴다
+      target.armRz = 0.06 + kneel * 0.05;
+      target.elbowR += kneel * 0.1;
+      target.spineX += kneel * 0.4;
+      target.headX += kneel * 0.24;
     } else if (id === 'sit') {
       target.sit = Math.min(1, t / 0.7);
     } else if (id === 'stand') {
@@ -369,6 +369,7 @@ function zoneName() {
   const x = S.pos.x, z = S.pos.z;
   if (z > 13.4) return 'Hill Terrace';
   if (x < -8.4) return 'Flower Garden';
+  if (x > 6.2 && z > 0.6 && z < 5.2) return 'Lotus Pool';
   if (x > 8.4) return 'Lotus Pool';
   if (Math.abs(x) < 4.9 && z > 0 && z < 9.4) return 'Lamp Hall';
   if (z > 0) return 'Temple Walk';
@@ -676,7 +677,8 @@ function updateAct(dt) {
     });
   } else if (id === 'water') {
     at(0.62, () => {
-      world.splash(world.stations.water.look.x - 0.5, world.stations.water.look.z + 0.6);
+      // the rings spread where her hand meets the water, just past the tank edge
+      world.splash(world.stations.water.stand.x + 1.15, world.stations.water.stand.z);
       audio.splash();
       showCaption('Ripples cross the lotus leaves.');
     });

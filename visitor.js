@@ -257,21 +257,77 @@ export function createVisitor(T, seedOrOptions = {}) {
     cord.position.set(0, 0.196, -0.108);
     spine.add(cord);
   }
-  // 어깨에 둘러 어깨끈으로 고정한 주황 천(uttariya) — 걷으면 살짝 흔들린다
+  // 어깨에 둘러 가슴 앞으로 늘어뜨린 주황 천(uttariya).
+  // 예전에는 원기둥 껍질 하나라 가슴 앞에 네모 판이 붕 뜬 것처럼 보였다.
+  // 이제는 옷(몸통·요크) 곡면을 그대로 따라가는 얇은 곡면으로 만들어 몸에
+  // 붙이고, 자락만 옆구리에서 살짝 늘어뜨린다.
   {
-    const cloth = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.174, 0.196, 0.15, 26, 1, true, -0.75, 1.5),
-      mats.accent,
-    );
-    cloth.rotation.x = Math.PI;
-    cloth.position.set(0.012, 0.149, 0);
-    cloth.scale.set(1.0, 1.0, 0.94);
+    const profileRadius = (profile, y) => {
+      if (y <= profile[0][1]) return profile[0][0];
+      for (let i = 1; i < profile.length; i += 1) {
+        if (y <= profile[i][1]) {
+          const [r0, y0] = profile[i - 1];
+          const [r1, y1] = profile[i];
+          const k = (y - y0) / Math.max(1e-6, y1 - y0);
+          return r0 + (r1 - r0) * k;
+        }
+      }
+      return profile[profile.length - 1][0];
+    };
+    // 천은 몸통 위에 겹쳐 입은 요크(어깨 망토) 바깥을 따라간다.
+    const bodyRadius = (y) => Math.max(profileRadius(bodiceProfile, y), profileRadius(yokeProfile, y));
+    const clothMat = mats.accent.clone();
+    clothMat.side = THREE.DoubleSide;
+    clothMat.roughness = 0.86;
+
+    const AMAX = 1.04;   // 앞면을 감싸는 반각(라디안) — 팔 소매 앞에서 멈춘다
+    const SU = 26;
+    const SV = 6;
+    const LIFT = 0.007;  // 몸통에서 띄우는 두께(옷이 겹친 두께)
+    const topAt = (u) => 0.238 - 0.042 * u * u;      // 목선 쪽 가장자리
+    const bottomAt = (u) => 0.096 + 0.076 * u * u;   // 가슴 아래로 드리운 자락
+
+    const pos = [];
+    const uv = [];
+    const index = [];
+    for (let j = 0; j <= SV; j += 1) {
+      const v = j / SV;
+      for (let i = 0; i <= SU; i += 1) {
+        const u = (i / SU) * 2 - 1;
+        const a = u * AMAX;
+        const y = bottomAt(u) + (topAt(u) - bottomAt(u)) * v;
+        const r = bodyRadius(y) + LIFT;
+        pos.push(r * Math.sin(a), y, -r * Math.cos(a) * 0.94);
+        uv.push(i / SU, v);
+      }
+    }
+    for (let j = 0; j < SV; j += 1) {
+      for (let i = 0; i < SU; i += 1) {
+        const p0 = j * (SU + 1) + i;
+        const p1 = p0 + 1;
+        const p2 = p0 + SU + 1;
+        const p3 = p2 + 1;
+        index.push(p0, p2, p1, p1, p2, p3);
+      }
+    }
+    const clothGeo = new THREE.BufferGeometry();
+    clothGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    clothGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    clothGeo.setIndex(index);
+    clothGeo.computeVertexNormals();
+    const cloth = new THREE.Mesh(clothGeo, clothMat);
     cloth.castShadow = false;
+    cloth.receiveShadow = true;
     spine.add(cloth);
-    const clothEnd = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.12, 5, 10), mats.accent);
-    clothEnd.position.set(0.16, 0.06, -0.075);
-    clothEnd.rotation.z = 0.34;
-    clothEnd.rotation.x = -0.2;
+
+    // 옆구리에 늘어뜨린 자락 — 몸통 곡면에 닿도록 붙여 둔다
+    const tailA = 0.98;
+    const tailY = 0.10;
+    const tailR = bodyRadius(tailY) + 0.02;
+    const clothEnd = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.11, 5, 10), clothMat);
+    clothEnd.position.set(tailR * Math.sin(tailA), tailY, -tailR * Math.cos(tailA) * 0.94);
+    clothEnd.rotation.z = -0.16;
+    clothEnd.rotation.x = 0.08;
     spine.add(clothEnd);
   }
 
