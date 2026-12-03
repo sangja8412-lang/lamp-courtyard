@@ -400,12 +400,12 @@ function applyPose(dt) {
   // palms together in front of the chest, the way a temple greeting is made
   const pray = (amount) => {
     if (amount <= 0) return;
-    target.armR -= amount * 1.42;
-    target.armL -= amount * 1.42;
-    target.armRz = 0.06 + amount * 0.64;
-    target.armLz = -0.06 - amount * 0.64;
-    target.elbowR += amount * 1.16;
-    target.elbowL += amount * 1.16;
+    target.armR -= amount * 1.16;
+    target.armL -= amount * 1.16;
+    target.armRz = 0.06 + amount * 0.74;
+    target.armLz = -0.06 - amount * 0.74;
+    target.elbowR += amount * 1.62;
+    target.elbowL += amount * 1.62;
     target.spineX -= amount * 0.05;
   };
   const walk = S.speed01;
