@@ -11,7 +11,7 @@
 <meta property="og:image" content="og-cover.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <title>Lamp Courtyard</title>
-<link rel="stylesheet" href="./style.css?v=b19">
+<link rel="stylesheet" href="./style.css?v=b20">
 </head>
 <body>
 <canvas id="scene" aria-label="A 3D temple courtyard at dusk. Walk with the dial at the bottom left, drag the view to look around."></canvas>
@@ -58,6 +58,9 @@
     <div class="act-wrap">
       <span class="act-label" id="act-label">Explore the courtyard</span>
       <div class="act-row">
+        <button class="mini" id="sitany" aria-label="Sit down here" title="Sit down here">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.9" r="2"/><path d="M9.1 9.4c.9.5 1.9.7 2.9.7s2-.2 2.9-.7"/><path d="M7.4 12.6c0 2.3 1.9 3.9 4.6 3.9s4.6-1.6 4.6-3.9"/><path d="M4.8 20.4h14.4"/></svg>
+        </button>
         <button class="mini" id="namaste" aria-label="Namaste: join your palms" title="Namaste">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.4c-1.5 2-2.6 3.9-2.6 5.8 0 1.4.6 2.3.6 3.6 0 1.9-1.7 2.6-1.7 4.4 0 1.5 1.2 2.6 3.7 2.6s3.7-1.1 3.7-2.6c0-1.8-1.7-2.5-1.7-4.4 0-1.3.6-2.2.6-3.6 0-1.9-1.1-3.8-2.6-5.8z"/><path d="M6.6 20.4c1.4.6 3.2.9 5.4.9s4-.3 5.4-.9"/></svg>
         </button>
@@ -76,13 +79,14 @@
       <li><b>Look</b> — drag anywhere on the view. Pinch (or the +/− buttons at the right) to zoom, and the round arrow to bring the view back behind you.</li>
       <li><b>Act</b> — the gold button offers what is nearby; the character walks over and does it.</li>
       <li><b>Namaste</b> — the small button beside it joins your palms, wherever you stand.</li>
+      <li><b>Sit</b> — the other small button sits you down right where you are: on a mat, a bench, the hall floor, the grass or the stone walk. Press it again, or walk, to get up.</li>
     </ul>
     <p class="things">
       <b>Courtyard</b> — chime the eave bells, sit on a bench.<br>
-      <b>Lamp Hall</b> — light the lamps, light incense, lay marigolds at the shrine, sit on the meditation mat.<br>
-      <b>Flower Garden</b> — ring the temple bell, offer flowers, tie a wish ribbon on the banyan.<br>
-      <b>Lotus Pool</b> — touch the water, float a clay lamp, sit on the pool bench.<br>
-      <b>Hill Terrace</b> — pause at the rail, sit on the stone seat, wave at the valley lights.
+      <b>Lamp Hall</b> — light any of five lamps, light incense at either side or in the forecourt, lay marigolds at the shrine or in either offering bowl, ring the door bells, sit on one of six mats.<br>
+      <b>Flower Garden</b> — ring the temple bell, offer flowers, tie a wish ribbon on the banyan, sit among the flowers.<br>
+      <b>Lotus Pool</b> — touch the water from three shores, float a clay lamp at three, sit on either pool bench.<br>
+      <b>Hill Terrace</b> — pause at the rail, sit on the stone seat or the terrace bench, wave at the valley lights.
     </p>
     <p class="tiny">Sound is synthesised in the page — the bell, the singing bowl, the water and the footsteps.</p>
   </section>
@@ -106,6 +110,6 @@
   <form method="dialog"><button>Resume walking</button></form>
 </dialog>
 
-<script type="module" src="./app.js?v=b19"></script>
+<script type="module" src="./app.js?v=b20"></script>
 </body>
 </html>

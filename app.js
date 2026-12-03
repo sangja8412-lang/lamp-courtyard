@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b19';
-import { createTextures } from './textures.js?v=b19';
-import { buildWorld } from './world.js?v=b19';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b19';
-import { AudioEngine } from './audio.js?v=b19';
+import * as THREE from './three.module.js?v=b20';
+import { createTextures } from './textures.js?v=b20';
+import { buildWorld } from './world.js?v=b20';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b20';
+import { AudioEngine } from './audio.js?v=b20';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -125,6 +125,9 @@ const S = {
   camDist: 5.2,
   camDistTarget: 5.2,
   camYawOff: 0,
+  camUse: 5.2,
+  camFocusY: 1.1,
+  camLift: 0,
   stride: 0,
   speed01: 0,
   sitting: null,
@@ -136,11 +139,10 @@ const S = {
   },
   lastDrag: 0,
   lastStep: 0,
-  lit: false,
-  offered: false,
-  incense: false,
-  ribbons: 0,
-  lamps: 0,
+  lampOn: new Set(),
+  incenseOn: new Set(),
+  offered: new Map(),
+  ribbons: new Map(),
   started: false,
   captionUntil: 0,
 };
@@ -320,59 +322,115 @@ function recenterView() {
 // through something solid. Height-aware: a knee-high balustrade, a step or a
 // kerb costs nothing, so the view never dives into the back of the head over
 // a low rail. Thin posts are ignored by world.camBlocked for the same reason.
+//
+// The march is continuous: it samples roughly every 0.16 m along the ray and
+// then bisects the last free stretch, so the distance the camera gets back
+// changes smoothly as the visitor walks. (The old 12-step version quantised it
+// into 0.4 m slices, which is what made the view snap from one slice to the
+// next near a wall.)
 function clearDistance(yaw, dist) {
   const cosP = Math.cos(S.camPitch);
   const dx = -Math.sin(yaw) * cosP;
   const dz = -Math.cos(yaw) * cosP;
   const totalY = Math.sin(S.camPitch) * dist + 0.45;
-  const steps = 12;
-  for (let i = 1; i <= steps; i += 1) {
-    const f = i / steps;
-    const px = camTarget.x + dx * dist * f;
-    const pz = camTarget.z + dz * dist * f;
-    const py = camTarget.y + totalY * f;
-    if (py < world.heightAt(px, pz) + 0.38) return Math.max(0.7, ((i - 1) / steps) * dist - 0.12);
-    if (world.camBlocked(px, py, pz, 0.14)) return Math.max(0.7, ((i - 1) / steps) * dist - 0.12);
+  const blockedAt = (t) => {
+    const px = camTarget.x + dx * dist * t;
+    const pz = camTarget.z + dz * dist * t;
+    const py = camTarget.y + totalY * t;
+    return py < world.heightAt(px, pz) + 0.38 || world.camBlocked(px, py, pz, 0.14);
+  };
+  const stepT = 0.16 / Math.max(0.25, dist);
+  let lo = 0;
+  for (let t = stepT; ; t += stepT) {
+    const tc = Math.min(1, t);
+    if (blockedAt(tc)) {
+      let hi = tc;
+      for (let i = 0; i < 6; i += 1) {
+        const mid = (lo + hi) / 2;
+        if (blockedAt(mid)) hi = mid; else lo = mid;
+      }
+      return Math.max(0.7, dist * lo - 0.1);
+    }
+    lo = tc;
+    if (tc >= 1) break;
   }
   return dist;
 }
 
+// Directions the camera looks for room in when the visitor's back is against
+// something. Scanned nearest-first on both sides, so it picks the smallest turn
+// that clears the view.
+const CAM_SCAN = [0.16, -0.16, 0.32, -0.32, 0.5, -0.5, 0.7, -0.7, 0.92, -0.92, 1.15, -1.15];
+
 function updateCamera(dt, snap = false) {
   const headY = 0.98 + S.pos.y + (S.sitting ? -0.16 : 0) + Math.sin(S.pose.crouch) * -0.2;
-  camTarget.set(S.pos.x, headY + 0.12, S.pos.z);
+  // The focus point follows the head through a spring: a step onto the plinth, a
+  // stair or sitting down no longer kicks the view up or down for a frame.
+  S.camFocusY += (headY - S.camFocusY) * (snap ? 1 : 1 - Math.exp(-9 * dt));
+  camTarget.set(S.pos.x, S.camFocusY + 0.12, S.pos.z);
   S.camDist += (S.camDistTarget - S.camDist) * (snap ? 1 : 1 - Math.exp(-7 * dt));
   const dist = S.camDist;
 
   // If the visitor's back is against a wall or a pillar, look for a little more
   // room around them instead of shoving the view into their head.
-  let clear = clearDistance(S.camYaw + S.camYawOff, dist);
-  let bestOff = 0;
-  if (clear < CAM_BODY) {
-    let best = clear;
-    for (const off of [0.18, -0.18, 0.36, -0.36, 0.55, -0.55, 0.8, -0.8, 1.05, -1.05]) {
-      const c = clearDistance(S.camYaw + off, dist);
-      if (c > best + 0.04) { best = c; bestOff = off; }
-      if (best >= CAM_BODY + 1.0) break;
-    }
-    clear = best;
+  //
+  // The chosen direction is kept with a margin (hysteresis): another direction
+  // has to be clearly better before the view swings over, and the view only
+  // drifts back to straight-behind once straight-behind is comfortably open.
+  // Without that margin the camera used to shuttle between a wall and the open
+  // floor beside it every other frame — the "드드드득" shake.
+  const clearHere = clearDistance(S.camYaw + S.camYawOff, dist);
+  const clearStraight = Math.abs(S.camYawOff) > 0.002 ? clearDistance(S.camYaw, dist) : clearHere;
+  let clear = clearHere;
+  let bestOff = S.camYawOff;
+  // Staying put is worth a little clearance, and straight-behind is worth a
+  // little more the roomier it gets. Both weigh continuously, so the view only
+  // swings aside when it really buys something and drifts home as a wall is
+  // left behind — no on/off threshold to flip across frame after frame.
+  let best = clearHere + 0.4;
+  const homeBias = 0.4 + Math.min(0.5, Math.max(0, (clearStraight - CAM_BODY) * 0.45));
+  if (clearStraight + homeBias > best) {
+    best = clearStraight + homeBias;
+    bestOff = 0;
+    clear = clearStraight;
   }
-  S.camYawOff += (bestOff - S.camYawOff) * (snap ? 1 : 1 - Math.exp(-4.5 * dt));
-  if (Math.abs(S.camYawOff) < 0.002) S.camYawOff = 0;
+  if (clear < CAM_BODY) {
+    for (const off of CAM_SCAN) {
+      const c = clearDistance(S.camYaw + off, dist);
+      if (c > best) { best = c; bestOff = off; clear = c; }
+      if (c >= CAM_BODY + 1.1) break;
+    }
+  }
+  if (snap) S.camYawOff = bestOff;
+  else {
+    S.camYawOff += (bestOff - S.camYawOff) * (1 - Math.exp(-3.4 * dt));
+    if (Math.abs(S.camYawOff) < 0.002) S.camYawOff = 0;
+  }
   const yaw = S.camYaw + S.camYawOff;
 
-  const use = Math.max(Math.min(clear, dist), Math.min(CAM_BODY, dist));
+  // The distance out is smoothed in both directions — pulled in briskly when a
+  // wall arrives, let back out gently when it opens — and the lift over a really
+  // crowded spot is smoothed the same way. Nothing here is ever assigned raw.
+  const targetUse = Math.max(Math.min(clear, dist), Math.min(CAM_BODY, dist));
+  if (snap) S.camUse = targetUse;
+  else {
+    const kUse = targetUse < S.camUse ? 12 : 4.5;
+    S.camUse += (targetUse - S.camUse) * (1 - Math.exp(-kUse * dt));
+  }
+  const use = S.camUse;
+  const wantLift = use < CAM_BODY - 0.15 ? Math.min(1.2, (CAM_BODY - use) * 0.7) : 0;
+  S.camLift += (wantLift - S.camLift) * (snap ? 1 : 1 - Math.exp(-6 * dt));
+
   const cosP = Math.cos(S.camPitch);
   camWanted.set(
     camTarget.x - Math.sin(yaw) * use * cosP,
-    camTarget.y + Math.sin(S.camPitch) * use + 0.45,
+    camTarget.y + Math.sin(S.camPitch) * use + 0.45 + S.camLift,
     camTarget.z - Math.cos(yaw) * use * cosP,
   );
-  // a really crowded spot lifts the view rather than clipping it into the wall
-  if (use < CAM_BODY - 0.15) camWanted.y += Math.min(1.2, (CAM_BODY - use) * 0.7);
   const groundHere = world.heightAt(camWanted.x, camWanted.z);
   camWanted.y = Math.max(camWanted.y, Math.max(groundHere, camTarget.y - 1.0) + 0.45);
 
-  const k = snap ? 1 : 1 - Math.exp(-9 * dt);
+  const k = snap ? 1 : 1 - Math.exp(-10 * dt);
   camera.position.lerp(camWanted, k);
   lookAt.set(
     camTarget.x + Math.sin(yaw) * 1.15,
@@ -380,7 +438,6 @@ function updateCamera(dt, snap = false) {
     camTarget.z + Math.cos(yaw) * 1.15,
   );
   camera.lookAt(lookAt);
-  S.camUse = use;
 }
 
 /* -------------------------------- visitor -------------------------------- */
@@ -600,9 +657,9 @@ function zoneName() {
   const x = S.pos.x, z = S.pos.z;
   if (z > 13.4) return 'Hill Terrace';
   if (x < -8.4) return 'Flower Garden';
+  if (Math.abs(x) < 6.9 && z > 0.2 && z < 11.2) return 'Lamp Hall';
   if (x > 6.2 && z > 0.6 && z < 5.2) return 'Lotus Pool';
   if (x > 8.4) return 'Lotus Pool';
-  if (Math.abs(x) < 4.9 && z > 0 && z < 9.4) return 'Lamp Hall';
   if (z > 0) return 'Temple Walk';
   if (z > -3) return 'Temple Steps';
   return 'Courtyard';
@@ -742,50 +799,53 @@ function tapGround(clientX, clientY) {
 
 /* -------------------------------- stations -------------------------------- */
 
-const ACTIONS = [
-  { id: 'bell' }, { id: 'eave' }, { id: 'flowers' }, { id: 'altar' },
-  { id: 'lamp' }, { id: 'incense' }, { id: 'water' }, { id: 'diya' },
-  { id: 'mat' }, { id: 'bench' }, { id: 'pondbench' }, { id: 'hillseat' },
-  { id: 'terrace' }, { id: 'wish' }, { id: 'wave' },
-];
-const SIT_IDS = new Set(['mat', 'bench', 'pondbench', 'hillseat']);
+// Every station the world defines is a thing the visitor can walk up to. Several
+// share an action — six mats, four lamps, three burners, three stretches of pond
+// — so each visitor finds a free object wherever they are, and nothing is used up
+// by the first person to reach it.
+const STATIONS = Object.values(world.stations);
 const ACTION_RANGE = 8.5;
 
-const LABELS = {
-  bell: () => 'Ring the temple bell',
-  eave: () => 'Chime the eave bells',
-  flowers: () => (S.offered ? 'Gather the flowers' : 'Offer flowers'),
-  altar: () => (S.lamps >= 3 ? 'Stand before the flowers' : 'Lay marigolds at the shrine'),
-  lamp: () => (S.lit ? 'Rest by the lamps' : 'Light the lamp'),
-  incense: () => (S.incense ? 'Stand in the incense' : 'Light incense'),
-  water: () => 'Touch the water',
-  diya: () => 'Float a clay lamp',
-  mat: () => 'Sit & meditate',
-  bench: () => 'Sit on the bench',
-  pondbench: () => 'Sit by the pool',
-  hillseat: () => 'Sit on the hill seat',
-  terrace: () => 'Pause at the terrace',
-  wish: () => (S.ribbons >= 12 ? 'Read the ribbons' : 'Tie a wish ribbon'),
-  wave: () => 'Wave at the valley',
-};
+function isLampOn(st) {
+  return st.id === 'lamp' ? world.isLampLit('lamp') : S.lampOn.has(st.id);
+}
+function isIncenseOn(st) {
+  return S.incenseOn.has(st.id);
+}
+function offerLevel(st) {
+  return S.offered.get(st.id) || 0;
+}
+
+function actionLabel(st) {
+  switch (st.action) {
+    case 'bell': return 'Ring the temple bell';
+    case 'bellHall': return 'Ring the hall bells';
+    case 'eave': return 'Chime the eave bells';
+    case 'flowers': return S.offered.get('flowers') ? 'Gather the flowers' : 'Offer flowers';
+    case 'altar': return offerLevel(st) >= 3 ? 'Stand before the flowers' : 'Lay marigolds at the shrine';
+    case 'offer': return offerLevel(st) >= 3 ? 'Stand before the flowers' : 'Offer marigolds';
+    case 'lamp': return isLampOn(st) ? 'Rest by the lamps' : 'Light the lamp';
+    case 'incense': return isIncenseOn(st) ? 'Stand in the incense' : 'Light incense';
+    case 'water': return 'Touch the water';
+    case 'diya': return 'Float a clay lamp';
+    case 'sit': return st.label || 'Sit down';
+    case 'terrace': return 'Pause at the terrace';
+    case 'ribbon': return (S.ribbons.get(st.line) || 0) >= 12 ? 'Read the ribbons' : 'Tie a wish ribbon';
+    case 'wave': return 'Wave at the valley';
+    default: return 'Explore';
+  }
+}
 
 let currentAction = null;
 
 function nearestStation() {
   let best = null;
-  for (const action of ACTIONS) {
-    const st = world.stations[action.id];
-    if (!st) continue;
+  for (const st of STATIONS) {
     const d = Math.hypot(S.pos.x - st.stand.x, S.pos.z - st.stand.z);
-    if (!best || d < best.d) best = { action, st, d };
+    if (!best || d < best.d) best = { st, d };
   }
   if (!best || best.d > ACTION_RANGE) return null;
   return best;
-}
-
-function actionLabel(id) {
-  const f = LABELS[id];
-  return f ? f() : 'Explore';
 }
 
 function refreshAction() {
@@ -813,9 +873,9 @@ function refreshAction() {
     return;
   }
   currentAction = near;
-  const label = actionLabel(near.action.id);
-  if (actBtn.dataset.id !== near.action.id) {
-    actBtn.dataset.id = near.action.id;
+  const label = actionLabel(near.st);
+  if (actBtn.dataset.id !== near.st.action) {
+    actBtn.dataset.id = near.st.action;
     actLabel.textContent = label;
   } else if (actLabel.textContent !== label) {
     actLabel.textContent = label;
@@ -833,48 +893,49 @@ function pressAction() {
   const near = nearestStation();
   if (!near) return;
   currentAction = near;
-  const id = near.action.id;
-  const distance = Math.hypot(S.pos.x - near.st.stand.x, S.pos.z - near.st.stand.z);
-  if (distance < 0.55) beginAction(id);
+  const st = near.st;
+  const distance = Math.hypot(S.pos.x - st.stand.x, S.pos.z - st.stand.z);
+  if (distance < 0.6) beginAction(st);
   else {
-    startJourney(near.st.stand, () => beginAction(id));
+    startJourney(st.stand, () => beginAction(st));
     refreshAction();
   }
 }
 
-function beginAction(id) {
+function beginAction(target) {
+  const st = typeof target === 'string' ? world.stations[target] : target;
+  if (!st) return;
   S.journey = null;
   S.vel.set(0, 0, 0);
   S.speed01 = 0;
   S.sitting = null;
-  const st = world.stations[id];
-  if (st) faceFixed(st.look);
+  if (st.look) faceFixed(st.look);
 
-  if (SIT_IDS.has(id)) {
+  if (st.seat) {
     const seat = st.seat;
     sitOn({
       x: seat.x, z: seat.z, seatY: seat.y, yaw: seat.yaw ?? 0, camYaw: seat.camYaw,
-      style: seat.style || 'bench', stand: st.stand, spot: id,
+      style: seat.style || 'bench', stand: st.stand, spot: seat.spot || 'bench',
     });
     return;
   }
-  if (id === 'terrace') {
+  if (st.action === 'terrace') {
     openPause('Pause at the terrace', 'Look out over the ridges as the last light drains from the sky. The lamps behind you keep the courtyard warm.');
     return;
   }
-  if (id === 'lamp' && S.lit) {
+  if (st.action === 'lamp' && isLampOn(st)) {
     openPause('Rest by the lamps', 'The flames lean and settle. Breathe with them for a moment before walking on.');
     return;
   }
-  if (id === 'wish' && S.ribbons >= 12) {
+  if (st.action === 'ribbon' && (S.ribbons.get(st.line) || 0) >= 12) {
     showCaption('Twelve ribbons move together on the line.');
     return;
   }
   const durations = {
-    bell: 2.1, eave: 2.3, flowers: 1.6, altar: 2.0, lamp: 1.8,
-    incense: 2.2, water: 1.9, diya: 2.6, wish: 2.2, wave: 2.8, namaste: 1.8,
+    bell: 2.1, bellHall: 1.9, eave: 2.3, flowers: 1.6, altar: 2.0, offer: 1.8,
+    lamp: 1.8, incense: 2.2, water: 1.9, diya: 2.6, ribbon: 2.2, wave: 2.8, namaste: 1.8,
   };
-  S.act = { id, t: 0, dur: durations[id] || 1.4, label: actionLabel(id), fired: 0 };
+  S.act = { id: st.action, st, t: 0, dur: durations[st.action] || 1.4, label: actionLabel(st), fired: 0 };
 }
 
 function faceFixed(look) {
@@ -909,25 +970,42 @@ function leaveSeat() {
     S.pos.z = seat.stand.z;
     S.pos.y = world.heightAt(S.pos.x, S.pos.z);
   }
-  if (seat.spot === 'mat' || seat.spot === 'hillseat') audio.step(0.7);
+  audio.step(0.7);
 }
 
 function sitOn(seat) {
   S.sitting = { ...seat };
   S.pos.x = seat.x;
   S.pos.z = seat.z;
-  S.pos.y = seat.seatY;  S.vel.set(0, 0, 0);
+  S.pos.y = seat.seatY;
+  S.vel.set(0, 0, 0);
   S.camYaw = seat.camYaw ?? seat.yaw;
   S.camYawOff = 0;
+  if (seat.dist) setCamDist(seat.dist, true);
   S.act = { id: 'sit', t: 0, dur: 0.8, label: 'Sitting down' };
   audio.bowl(seat.style === 'floor' ? 196 : 220);
   const lines = {
     mat: 'Cross-legged on the mat. The bowl hums once and fades into the rafters.',
-    bench: 'You sit on the bench and let the courtyard go quiet.',
+    bench: 'You sit down and let the courtyard go quiet.',
     pondbench: 'The pool holds the last of the light. You sit and watch it.',
     hillseat: 'The ridges go violet one after another. You watch them from the stone seat.',
+    floor: 'You settle down where you stand. The evening gathers around you.',
   };
   showCaption(lines[seat.spot] || 'You sit and rest a while.');
+}
+
+// sitting down anywhere: no mat, no bench, just the floor of the hall, the grass
+// or the stone of the walk under the visitor
+function sitHere() {
+  if (dialog.open) return;
+  audio.unlock();
+  if (S.sitting) { standUp(); return; }
+  if (S.act || S.journey) return;
+  const ground = world.heightAt(S.pos.x, S.pos.z);
+  sitOn({
+    x: S.pos.x, z: S.pos.z, seatY: ground + 0.26, yaw: S.yaw, camYaw: S.camYaw,
+    style: 'floor', stand: { x: S.pos.x, z: S.pos.z }, spot: 'floor',
+  });
 }
 
 function updateAct(dt) {
@@ -935,6 +1013,7 @@ function updateAct(dt) {
   if (!act) return;
   act.t += dt;
   const { id, t } = act;
+  const st = act.st || world.stations[id] || null;
   const at = (time, fn) => {
     if (act.fired <= time && t >= time) { act.fired = time + 0.0001; fn(); }
   };
@@ -948,6 +1027,12 @@ function updateAct(dt) {
     if (act.fired && t < 1.9) {
       world.bellRope.position.y = -Math.max(0, Math.sin((t - 0.5) * 7.2 - Math.PI / 2)) * 0.14;
     }
+  } else if (id === 'bellHall') {
+    at(0.5, () => {
+      world.ringHallBells();
+      audio.tinkle(0.9);
+      showCaption('The pair of bells answers over the doorway.');
+    });
   } else if (id === 'eave') {
     at(0.5, () => {
       world.ringEaveBells();
@@ -957,69 +1042,77 @@ function updateAct(dt) {
     at(1.15, () => { world.ringEaveBells(); audio.tinkle(0.55); });
   } else if (id === 'flowers') {
     at(0.62, () => {
-      S.offered = !S.offered;
-      world.setOffering(S.offered);
-      audio.chime(S.offered ? 587 : 494);
-      showCaption(S.offered ? 'Marigolds rest in the offering bowl.' : 'You gather the flowers back up.');
+      const on = !S.offered.get('flowers');
+      if (on) S.offered.set('flowers', 1); else S.offered.delete('flowers');
+      world.setOffering(on);
+      audio.chime(on ? 587 : 494);
+      showCaption(on ? 'Marigolds rest in the offering bowl.' : 'You gather the flowers back up.');
     });
-  } else if (id === 'altar') {
+  } else if (id === 'altar' || id === 'offer') {
     at(0.7, () => {
-      if (S.lamps >= 3) {
+      const sid = st ? st.id : 'altar';
+      const level = offerLevel(st) + 1;
+      if (level > 3) {
         audio.chime(523);
-        world.petalBurst(0.1, 1.35, 7.5, 16);
-        showCaption('The shrine is deep in marigolds.');
+        showCaption('The offering bowl is deep in marigolds.');
         return;
       }
-      S.lamps += 1;
-      const level = S.lamps;
-      world.offerToAltar(level);
-      world.petalBurst(0.1, 1.35, 7.5, 26 + level * 6);
+      S.offered.set(sid, level);
+      const at3 = st && st.look ? { x: st.look.x, y: st.look.y + 0.15, z: st.look.z } : null;
+      world.offerAt(sid, level, at3);
       audio.chime(523 + level * 40);
       showCaption(level === 1
-        ? 'Marigolds join the flowers already on the altar.'
+        ? (sid === 'altar' ? 'Marigolds join the flowers already on the altar.' : 'Marigolds settle in the brass bowl.')
         : 'Another offering settles among the petals.');
     });
   } else if (id === 'lamp') {
     at(0.6, () => {
-      S.lit = true;
-      world.lightLamp();
-      world.lightDiyas();
+      const stId = st ? st.id : 'lamp';
+      S.lampOn.add(stId);
+      world.setLamp(stId, true);
       audio.flame();
-      audio.chime(523);
-      showCaption('The hall wakes one flame at a time.');
+      audio.chime(stId === 'lamp' ? 523 : 494);
+      showCaption(stId === 'lamp'
+        ? 'The shrine wakes one flame at a time.'
+        : 'Flames climb the brass stand.');
     });
   } else if (id === 'incense') {
     at(0.75, () => {
-      const first = !S.incense;
-      S.incense = true;
-      world.lightIncense();
+      const sid = st ? st.id : 'incense';
+      const first = !S.incenseOn.has(sid);
+      S.incenseOn.add(sid);
+      world.setIncense(sid, true);
       audio.incense();
       if (first) audio.chime(440);
       showCaption(first
-        ? 'Three threads of smoke climb into the rafters.'
+        ? (sid === 'incenseCourt' ? 'Three threads of smoke climb into the dark.' : 'Three threads of smoke climb into the rafters.')
         : 'The smoke leans with your breath.');
     });
   } else if (id === 'water') {
     at(0.62, () => {
       // the rings spread where her hand meets the water, just past the tank edge
-      world.splash(world.stations.water.stand.x + 1.15, world.stations.water.stand.z);
+      const p = (st && st.splash) || { x: 8.9, z: 3.0 };
+      world.splash(p.x, p.z);
       audio.splash();
       showCaption('Ripples cross the lotus leaves.');
     });
   } else if (id === 'diya') {
     at(1.15, () => {
-      world.floatDiya(9.58, 4.62);
+      const p = (st && st.float) || { x: 9.58, z: 4.62 };
+      world.floatDiya(p.x, p.z);
       audio.floatLamp();
       showCaption('A clay lamp drifts out across the pool.');
     });
-  } else if (id === 'wish') {
+  } else if (id === 'ribbon') {
     at(0.85, () => {
-      const r = world.tieRibbon();
-      S.ribbons += 1;
+      const line = (st && st.line) || 'garden';
+      const r = world.tieRibbon(line);
+      const n = (S.ribbons.get(line) || 0) + (r ? 1 : 0);
+      S.ribbons.set(line, n);
       audio.rustle(1.1);
       audio.chime(494);
       showCaption(r
-        ? (S.ribbons === 1 ? 'A ribbon joins the line. The banyan keeps it.' : 'Another wish stirs on the line.')
+        ? (n === 1 ? 'A ribbon joins the line. The tree keeps it.' : 'Another wish stirs on the line.')
         : 'Twelve ribbons move together on the line.');
     });
   } else if (id === 'wave') {
@@ -1076,11 +1169,6 @@ function refreshCaption(now) {
 
 /* --------------------------------- sitting -------------------------------- */
 
-function sittingAtBench() {
-  const st = world.stations.bench;
-  return { ...st.seat, stand: st.stand, yaw: Math.PI / 2 };
-}
-
 /* -------------------------------- start UI -------------------------------- */
 
 function viewReady() {
@@ -1109,6 +1197,8 @@ muteBtn.addEventListener('click', () => {
 actBtn.addEventListener('click', pressAction);
 const namasteBtn = document.querySelector('#namaste');
 if (namasteBtn) namasteBtn.addEventListener('click', doNamaste);
+const sitBtn = document.querySelector('#sitany');
+if (sitBtn) sitBtn.addEventListener('click', () => sitHere());
 document.querySelector('#zoom-in').addEventListener('click', () => zoomBy(-0.9));
 document.querySelector('#zoom-out').addEventListener('click', () => zoomBy(0.9));
 document.querySelector('#recenter').addEventListener('click', () => { audio.unlock(); recenterView(); });
@@ -1202,10 +1292,10 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b19';
+window.__build = 'b20';
 window.__courtyard = {
-  build: 'b19', S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
-  setCamDist, recenterView, doNamaste, aura, refreshAction, nearestStation,
+  build: 'b20', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS,
 };
 
 // Render one frame and hand back the pixels. Headless Chromium on a software
@@ -1227,6 +1317,40 @@ window.__advance = (seconds, dt = 0.05) => {
   }
   if (!S.freeCam) updateCamera(dt, true);
   return { pos: [S.pos.x, S.pos.z], act: S.act ? S.act.id : null, journey: !!S.journey };
+};
+
+// An automated camera check: walk a straight line while turning the view and
+// return every simulated frame's camera position, so a shake shows up as a
+// spike in the per-frame distance instead of by eye.
+window.__camProbe = (opt = {}) => {
+  const {
+    x0 = 0, z0 = 0, x1 = x0, z1 = z0, yaw0 = 0, yaw1 = yaw0,
+    seconds = 4, dt = 1 / 60,
+  } = opt;
+  S.pos.set(x0, world.heightAt(x0, z0), z0);
+  S.yaw = yaw0;
+  S.camYaw = yaw0;
+  S.camYawOff = 0;
+  S.camUse = S.camDistTarget;
+  S.camFocusY = 0.98 + S.pos.y;
+  S.camLift = 0;
+  updateCamera(dt, true);
+  const out = [];
+  const steps = Math.max(1, Math.round(seconds / dt));
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    S.pos.x = x0 + (x1 - x0) * t;
+    S.pos.z = z0 + (z1 - z0) * t;
+    S.pos.y = world.heightAt(S.pos.x, S.pos.z);
+    S.camYaw = yaw0 + (yaw1 - yaw0) * t;
+    updateCamera(dt);
+    out.push([
+      +camera.position.x.toFixed(4),
+      +camera.position.y.toFixed(4),
+      +camera.position.z.toFixed(4),
+    ]);
+  }
+  return out;
 };
 
 // free camera for review shots: __look([px,py,pz], [tx,ty,tz])

@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b19';
-import { repeat } from './textures.js?v=b19';
+import * as THREE from './three.module.js?v=b20';
+import { repeat } from './textures.js?v=b20';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -598,18 +598,21 @@ export function buildWorld(scene, T, renderer) {
       courtyard.add(crown);
       circle(x, z, 0.6, 1.1);
     }
-    // a row of potted marigolds along the foot of the temple
-    for (let i = 0; i < 8; i += 1) {
-      const x = -3.5 + i * 1.0;
-      const z = -0.72;
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.28, 10), M.terra);
-      pot.position.set(x, 0.14, z);
-      pot.castShadow = true;
-      courtyard.add(pot);
-      const bloom = new THREE.Mesh(blobGeometry(0.19, 120 + i), std({ color: 0xef9a35, roughness: 0.7, emissive: 0x552000, emissiveIntensity: 0.35 }));
-      bloom.position.set(x, 0.42, z);
-      bloom.scale.y = 0.8;
-      courtyard.add(bloom);
+    // a row of potted marigolds along the foot of the temple, either side of the
+    // steps and standing on the plinth edge
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 5; i += 1) {
+        const x = sx * (3.55 + i * 0.62);
+        const z = -0.6;
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.28, 10), M.terra);
+        pot.position.set(x, 0.56, z);
+        pot.castShadow = true;
+        courtyard.add(pot);
+        const bloom = new THREE.Mesh(blobGeometry(0.19, 120 + i), std({ color: 0xef9a35, roughness: 0.7, emissive: 0x552000, emissiveIntensity: 0.35 }));
+        bloom.position.set(x, 0.84, z);
+        bloom.scale.y = 0.8;
+        courtyard.add(bloom);
+      }
     }
   }
 
@@ -617,28 +620,42 @@ export function buildWorld(scene, T, renderer) {
 
   const temple = new THREE.Group();
   scene.add(temple);
-  const hall = { lamps: [], diyas: [], flameLights: [] };
+  const hall = { lamps: [], diyas: [], flameLights: [], mats: [], lampClusters: {}, niches: [] };
+
+  // The hall is the widest room on the grounds: 11.6 m across and 9.6 m deep on
+  // the plinth. Six meditation mats, four lamp stands, two incense tables and two
+  // offering tables all have their own floor space, with a clear central aisle
+  // down the runner and room to walk around every mat.
+  const P = 0.42;                        // plinth top
+  const WALL_X = 6.0;                    // side-wall centre line
+  const HALL_FRONT = 0.35;
+  const HALL_BACK = 10.2;                // rear-wall centre line
+  const HALF_IN = WALL_X - 0.21;         // interior half width (5.79)
+  const INNER_BACK = HALL_BACK - 0.25;   // interior face of the rear wall
+  const HALL_MID = (HALL_FRONT + HALL_BACK) / 2;
+  const PLINTH_W = WALL_X * 2 + 1.8;     // 13.8
+  const PLINTH_D = HALL_BACK + 2.0;      // 12.2   (front edge -1.1, back 11.1)
+  const PLINTH_Z = -1.1 + PLINTH_D / 2;  // 5.0
 
   {
-    const P = 0.42; // plinth top
     // plinth
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(11.6, P, 10.9), M.carved);
-    plinth.position.set(0, P / 2, 4.35);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(PLINTH_W, P, PLINTH_D), M.carved);
+    plinth.position.set(0, P / 2, PLINTH_Z);
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     temple.add(plinth);
     // plinth moulding
-    const mouldTop = new THREE.Mesh(new THREE.BoxGeometry(11.9, 0.09, 11.2), M.carved);
-    mouldTop.position.set(0, P - 0.04, 4.35);
+    const mouldTop = new THREE.Mesh(new THREE.BoxGeometry(PLINTH_W + 0.3, 0.09, PLINTH_D + 0.3), M.carved);
+    mouldTop.position.set(0, P - 0.04, PLINTH_Z);
     temple.add(mouldTop);
-    const mouldBase = new THREE.Mesh(new THREE.BoxGeometry(11.9, 0.12, 11.2), M.carvedDeep);
-    mouldBase.position.set(0, 0.06, 4.35);
+    const mouldBase = new THREE.Mesh(new THREE.BoxGeometry(PLINTH_W + 0.3, 0.12, PLINTH_D + 0.3), M.carvedDeep);
+    mouldBase.position.set(0, 0.06, PLINTH_Z);
     temple.add(mouldBase);
 
     // three front steps, each a carved slab
     for (let i = 0; i < 3; i += 1) {
-      const w = 3.9 + i * 0.34;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(w, 0.15, 0.52), M.marble);
+      const w = 5.7 + i * 0.34;
+      const step = new THREE.Mesh(new THREE.BoxGeometry(w, 0.15, 0.52), M.carved);
       step.position.set(0, 0.07 + i * 0.13, -2.28 + i * 0.42);
       step.castShadow = true;
       step.receiveShadow = true;
@@ -646,40 +663,34 @@ export function buildWorld(scene, T, renderer) {
     }
     // the plinth edge either side of the steps is a low carved wall
     for (const sx of [-1, 1]) {
-      const w = 4.3;
+      const w = PLINTH_W / 2 - 3.2;
       const edge = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, 0.4), M.stoneWarm);
-      edge.position.set(sx * (2.2 + w / 2), 0.15, -1.02);
+      edge.position.set(sx * (3.2 + w / 2), 0.15, -1.02);
       edge.castShadow = true;
       edge.receiveShadow = true;
       temple.add(edge);
-      rect(sx > 0 ? 2.2 : -6.5, sx > 0 ? 6.5 : -2.2, -1.25, -0.85, 0.62);
+      rect(sx > 0 ? 3.2 : -6.9, sx > 0 ? 6.9 : -3.2, -1.25, -0.85, 0.62);
     }
 
-    const WALL_X = 4.95;
-    const HALL_BACK = 9.2;
-    const HALL_FRONT = 0.35;
-
-    // side walls with carved niches between pilasters
+    // ---- side walls: carved inside and out ----
     for (const sx of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.9, HALL_BACK - HALL_FRONT), M.plasterWall);
-      wall.position.set(sx * WALL_X, P + 1.45, (HALL_FRONT + HALL_BACK) / 2);
+      wall.position.set(sx * WALL_X, P + 1.45, HALL_MID);
       wall.castShadow = true;
       wall.receiveShadow = true;
       temple.add(wall);
       rect(sx * WALL_X - 0.24, sx * WALL_X + 0.24, HALL_FRONT, HALL_BACK, 4.4);
-      // pilasters + carved panel niches on the outside face
-      let i = 0;
-      for (let z = HALL_FRONT + 0.8; z < HALL_BACK - 0.4; z += 1.5) {
+      // pilasters and carved niches on the outside face, facing the side walk
+      for (let z = HALL_FRONT + 0.95; z < HALL_BACK - 0.4; z += 2.35) {
         const pil = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.5, 0.5), M.carved);
         pil.position.set(sx * (WALL_X + 0.28), P + 1.25, z);
         pil.castShadow = true;
         temple.add(pil);
-        // niche plaque
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 0.86), M.carvedDeep);
-        panel.position.set(sx * (WALL_X + 0.24), P + 1.35, z + 0.72);
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 0.92), M.carvedDeep);
+        panel.position.set(sx * (WALL_X + 0.24), P + 1.35, z + 1.05);
         temple.add(panel);
-        const inner = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.68), M.carved);
-        inner.position.set(sx * (WALL_X + 0.28), P + 1.35, z + 0.72);
+        const inner = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.74), M.carved);
+        inner.position.set(sx * (WALL_X + 0.28), P + 1.35, z + 1.05);
         temple.add(inner);
         // a small carved figure in the niche: a seated guardian silhouette
         const fig = new THREE.Group();
@@ -692,22 +703,40 @@ export function buildWorld(scene, T, renderer) {
         const arms = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.07), M.carvedDeep);
         arms.position.y = 0.42;
         fig.add(arms);
-        fig.position.set(sx * (WALL_X + 0.31), P + 1.0, z + 0.72);
+        fig.position.set(sx * (WALL_X + 0.31), P + 1.0, z + 1.05);
         fig.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
         temple.add(fig);
-        i += 1;
       }
     }
 
+    // ---- front wall either side of the entry, with a stepped parapet ----
+    for (const sx of [-1, 1]) {
+      const fw = WALL_X - 3.05;
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(fw, 2.9, 0.42), M.plasterWall);
+      panel.position.set(sx * (3.05 + fw / 2), P + 1.45, HALL_FRONT);
+      panel.castShadow = true;
+      panel.receiveShadow = true;
+      temple.add(panel);
+      rect(sx > 0 ? 3.05 : -WALL_X - 0.24, sx > 0 ? WALL_X + 0.24 : -3.05, HALL_FRONT - 0.24, HALL_FRONT + 0.24, 4.4);
+      // corner pier where the front meets the side wall
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.56, 3.05, 0.56), M.carved);
+      pier.position.set(sx * (WALL_X - 0.12), P + 1.52, HALL_FRONT);
+      pier.castShadow = true;
+      temple.add(pier);
+      // frieze band above the wall, carrying the parapet
+      const frieze = new THREE.Mesh(new THREE.BoxGeometry(fw + 0.4, 0.62, 0.4), M.carved);
+      frieze.position.set(sx * (3.05 + fw / 2), P + 3.2, HALL_FRONT - 0.02);
+      temple.add(frieze);
+    }
     // rear wall behind the sanctum
-    const rear = new THREE.Mesh(new THREE.BoxGeometry(10.3, 3.3, 0.5), M.plasterWall);
+    const rear = new THREE.Mesh(new THREE.BoxGeometry(PLINTH_W - 1.0, 3.3, 0.5), M.plasterWall);
     rear.position.set(0, P + 1.65, HALL_BACK + 0.1);
     rear.castShadow = true;
     rear.receiveShadow = true;
     temple.add(rear);
-    rect(-5.2, 5.2, HALL_BACK - 0.2, HALL_BACK + 0.4, 4.6);
+    rect(-WALL_X - 0.4, WALL_X + 0.4, HALL_BACK - 0.2, HALL_BACK + 0.4, 4.6);
 
-    // front facade: two heavy pillars, a carved lintel and a stepped pediment
+    // ---- front facade: two heavy pillars, a carved lintel, a stepped parapet ----
     for (const sx of [-1, 1]) {
       const x = sx * 2.5;
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.34, 0.82), M.carved);
@@ -739,7 +768,7 @@ export function buildWorld(scene, T, renderer) {
       circle(x, 0.05, 0.62, 4.2);
     }
     // lintel over the entry
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.62, 0.8), M.carved);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.62, 0.8), M.carved);
     lintel.position.set(0, P + 3.92, 0.05);
     lintel.castShadow = true;
     temple.add(lintel);
@@ -749,35 +778,46 @@ export function buildWorld(scene, T, renderer) {
       for (let x = -2.9; x <= 2.9; x += 0.28) items.push({ x, y: P + 3.56, z: -0.3, sx: 1, sy: 1, sz: 1 });
       temple.add(instanced(new THREE.BoxGeometry(0.16, 0.16, 0.16), M.carvedDeep, items));
     }
-    // stepped pediment above the lintel (a small vimana face)
+    // stepped parapet across the whole front (a small vimana face)
     for (let i = 0; i < 3; i += 1) {
-      const w = 5.2 - i * 1.0;
-      const tier = new THREE.Mesh(new THREE.BoxGeometry(w, 0.26, 0.56), i % 2 ? M.stoneWarm : M.carved);
-      tier.position.set(0, P + 4.22 + i * 0.26, 0.02);
+      const w = PLINTH_W - 1.4 - i * 1.5;
+      const tier = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, 0.56), i % 2 ? M.stoneWarm : M.carved);
+      tier.position.set(0, P + 4.18 + i * 0.3, 0.02);
       tier.castShadow = true;
       temple.add(tier);
     }
-    // a small medallion at the centre of the pediment
+    // a row of small kudu niches along the parapet, each with a gold boss
     {
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.1, 16), M.carvedDeep);
+      const boxes = [];
+      const bosses = [];
+      for (let x = -3.6; x <= 3.61; x += 1.2) {
+        boxes.push({ x, y: P + 4.62, z: -0.26, sx: 1, sy: 1, sz: 1 });
+        bosses.push({ x, y: P + 4.62, z: -0.34, sx: 1, sy: 1, sz: 1 });
+      }
+      temple.add(instanced(new THREE.BoxGeometry(0.72, 0.52, 0.1), M.carvedDeep, boxes, { cast: false }));
+      temple.add(instanced(new THREE.SphereGeometry(0.075, 8, 6), M.gold, bosses, { cast: false }));
+    }
+    // a small medallion at the centre of the parapet
+    {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 18), M.carvedDeep);
       disc.rotation.x = Math.PI / 2;
-      disc.position.set(0, P + 4.32, -0.26);
+      disc.position.set(0, P + 5.28, -0.26);
       temple.add(disc);
-      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), M.gold);
-      boss.position.set(0, P + 4.32, -0.32);
+      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), M.gold);
+      boss.position.set(0, P + 5.28, -0.34);
       temple.add(boss);
     }
     // garland swag across the entrance lintel
     {
       const swag = [];
-      for (let i = 0; i < 14; i += 1) {
+      for (let i = 0; i < 16; i += 1) {
         const t = i / 21;
         swag.push({ x: -3.0 + t * 6.0, y: P + 3.62 - Math.sin(t * Math.PI) * 0.22, z: -0.45, s: 0.85 });
       }
       temple.add(instanced(new THREE.SphereGeometry(0.08, 6, 5), M.marigold, swag, { cast: false }));
     }
     // pilasters framing the wall either side of the doorway
-    for (const px of [-4.55, -3.15, 3.15, 4.55]) {
+    for (const px of [-5.4, -3.3, 3.3, 5.4]) {
       const pil = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.6, 0.2), M.carved);
       pil.position.set(px, P + 1.95, -0.32);
       pil.castShadow = true;
@@ -787,16 +827,16 @@ export function buildWorld(scene, T, renderer) {
       temple.add(cap);
     }
 
-    // three shallow niches on the wall above the entrance
-    for (const nx of [-3.4, 0, 3.4]) {
+    // three shallow niches on the front wall above the entrance
+    for (const nx of [-4.4, 0, 4.4]) {
       const recess = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.0, 0.12), M.carved);
-      recess.position.set(nx, P + 4.55, -0.28);
+      recess.position.set(nx, P + 4.62, -0.28);
       temple.add(recess);
       const inner = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.8, 0.08), std({ color: 0xa9755a, roughness: 0.85 }));
-      inner.position.set(nx, P + 4.55, -0.34);
+      inner.position.set(nx, P + 4.62, -0.34);
       temple.add(inner);
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.06, 0.14), M.brass);
-      frame.position.set(nx, P + 5.08, -0.24);
+      frame.position.set(nx, P + 5.15, -0.24);
       temple.add(frame);
       const figure = new THREE.Group();
       const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.42, 8), M.marble);
@@ -805,9 +845,67 @@ export function buildWorld(scene, T, renderer) {
       const headf = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), M.marble);
       headf.position.y = 0.5;
       figure.add(headf);
-      figure.position.set(nx, P + 4.2, -0.38);
+      figure.position.set(nx, P + 4.27, -0.38);
       temple.add(figure);
+      // a small lamp inside the niche, so the facade shows three warm windows
+      const dish = lathe([[0.1, 0], [0.11, 0.03], [0.05, 0.07]], 10, M.brass, { x: nx, y: P + 4.16, z: -0.36 });
+      temple.add(dish);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), new THREE.MeshBasicMaterial({ color: 0xffcf8a }));
+      flame.position.set(nx, P + 4.27, -0.36);
+      temple.add(flame);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb266, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glow.position.set(nx - 0.16, P + 4.3, -0.44);
+      glow.scale.setScalar(0.85);
+      temple.add(glow);
     }
+
+    // two brass sconces at the entrance, and one soft light that grazes the
+    // facade so the front wall is not a black slab at dusk
+    for (const sx of [-1, 1]) {
+      const x = sx * 2.5;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.22), M.brass);
+      arm.position.set(x, P + 2.62, -0.3);
+      temple.add(arm);
+      const cup = lathe([[0.11, 0], [0.12, 0.04], [0.07, 0.1], [0.04, 0.14]], 12, M.brass, { x, y: P + 2.6, z: -0.38 });
+      temple.add(cup);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 6), new THREE.MeshBasicMaterial({ color: 0xffcf8a }));
+      flame.position.set(x, P + 2.78, -0.38);
+      temple.add(flame);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb266, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glow.position.set(x, P + 2.78, -0.44);
+      glow.scale.setScalar(1.2);
+      temple.add(glow);
+      // a hanging brass lamp on the front wall panel, lighting the facade
+      const hx = sx * 4.55;
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.4, 5), M.bronze);
+      chain.position.set(hx, P + 2.72, -0.3);
+      temple.add(chain);
+      const shade = lathe([[0.02, 0], [0.05, 0.06], [0.18, 0.22], [0.23, 0.36], [0.18, 0.38]], 12, M.brass);
+      shade.position.set(hx, P + 2.28, -0.3);
+      temple.add(shade);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
+      bulb.position.set(hx, P + 2.33, -0.3);
+      temple.add(bulb);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb066, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
+      halo.position.set(hx, P + 2.33, -0.42);
+      halo.scale.setScalar(1.5);
+      temple.add(halo);
+      // a marigold swag under it
+      const beads = [];
+      for (let i = 0; i <= 14; i += 1) {
+        const t = i / 14;
+        beads.push({
+          x: sx * (6.0 - t * 2.9),
+          y: P + 2.05 - Math.sin(t * Math.PI) * 0.26,
+          z: -0.16,
+          s: 0.8 + (i % 3) * 0.12,
+        });
+      }
+      temple.add(instanced(new THREE.SphereGeometry(0.075, 6, 5), M.marigold, beads, { cast: false }));
+    }
+    const facadeLight = new THREE.PointLight(0xffb070, 8, 9, 2);
+    facadeLight.position.set(0, P + 2.9, -1.1);
+    temple.add(facadeLight);
 
     // small guardian figures flanking the doorway
     for (const sx of [-1, 1]) {
@@ -827,299 +925,294 @@ export function buildWorld(scene, T, renderer) {
       circle(sx * 1.9, -0.12, 0.3, 1.4);
     }
 
-    // interior colonnade
+    // ---- interior colonnade: three carved pillars down each side ----
     for (const sx of [-1, 1]) {
-      for (const z of [1.1, 3.3, 5.5]) {
-        const x = sx * 3.35;
-        const baseP = lathe([[0.34, 0], [0.36, 0.1], [0.26, 0.2], [0.22, 0.3]], 12, M.carved, { x, y: P, z });
+      for (const z of [1.6, 4.1, 6.6]) {
+        const x = sx * 4.55;
+        const baseP = lathe([[0.36, 0], [0.38, 0.1], [0.28, 0.2], [0.24, 0.3]], 12, M.carved, { x, y: P, z });
         temple.add(baseP);
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.23, 2.35, 12), M.carved);
-        shaft.position.set(x, P + 1.5, z);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 2.4, 12), M.carved);
+        shaft.position.set(x, P + 1.55, z);
         shaft.castShadow = true;
         shaft.receiveShadow = true;
         temple.add(shaft);
         // carved bands and lotus medallions on the shaft
-        for (const y of [0.28, 1.25, 2.2]) {
-          const band = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.035, 6, 14), M.carved);
+        for (const y of [0.3, 1.3, 2.25]) {
+          const band = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.036, 6, 14), M.carved);
           band.rotation.x = Math.PI / 2;
           band.position.set(x, P + y, z);
           temple.add(band);
         }
-        const capital = lathe([[0.24, 0], [0.34, 0.12], [0.4, 0.3], [0.16, 0.38]], 10, M.carved, { x, y: P + 2.68, z });
+        const capital = lathe([[0.25, 0], [0.36, 0.12], [0.42, 0.3], [0.17, 0.38]], 10, M.carved, { x, y: P + 2.75, z });
         temple.add(capital);
-        for (const [bx, bz] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) {
+        for (const [bx, bz] of [[0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32]]) {
           const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.16), M.carvedDeep);
-          bracket.position.set(x + bx, P + 3.0, z + bz);
+          bracket.position.set(x + bx, P + 3.05, z + bz);
           bracket.rotation.z = bx * 0.2;
           bracket.rotation.x = -bz * 0.2;
           temple.add(bracket);
         }
-        circle(x, z, 0.3, 3.7);
+        circle(x, z, 0.32, 3.7);
       }
     }
 
-    // ceiling beams and carved roof slab over the mandapa
-    for (const z of [1.1, 3.3, 5.5]) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.24, 0.3), M.woodDark);
-      beam.position.set(0, P + 3.22, z);
+    // ceiling beams over the mandapa
+    for (const z of [1.6, 4.1, 6.6, 9.1]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.24, 0.3), M.woodDark);
+      beam.position.set(0, P + 3.24, z);
       temple.add(beam);
-      // hanging brass lamp from the central beam
     }
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.4, 9.6), M.stoneWarm);
-    roof.position.set(0, P + 3.62, 4.75);
+    // longitudinal beams along the two rows of pillars
+    for (const sx of [-1, 1]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.2, 5.6), M.woodDark);
+      beam.position.set(sx * 4.55, P + 3.32, 4.1);
+      temple.add(beam);
+    }
+    // roof slab and deep cornice
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(PLINTH_W - 1.2, 0.4, PLINTH_D - 0.9), M.stoneWarm);
+    roof.position.set(0, P + 3.62, PLINTH_Z + 0.1);
     roof.castShadow = true;
     roof.receiveShadow = true;
     temple.add(roof);
-    // deep cornice
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(11.9, 0.3, 10.3), M.carved);
-    cornice.position.set(0, P + 3.86, 4.75);
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(PLINTH_W - 0.4, 0.3, PLINTH_D - 0.4), M.carved);
+    cornice.position.set(0, P + 3.88, PLINTH_Z + 0.1);
     temple.add(cornice);
     {
       const items = [];
-      for (let x = -5.7; x <= 5.7; x += 0.34) {
-        items.push({ x, y: P + 3.66, z: 10.02, sx: 1, sy: 1, sz: 1 });
-        items.push({ x, y: P + 3.66, z: -1.02, sx: 1, sy: 1, sz: 1 });
+      for (let x = -6.6; x <= 6.6; x += 0.34) {
+        items.push({ x, y: P + 3.7, z: PLINTH_Z + 0.1 + (PLINTH_D - 0.6) / 2 });
+        items.push({ x, y: P + 3.7, z: PLINTH_Z + 0.1 - (PLINTH_D - 0.6) / 2 });
       }
-      temple.add(instanced(new THREE.BoxGeometry(0.14, 0.2, 0.14), M.carvedDeep, items));
+      temple.add(instanced(new THREE.BoxGeometry(0.14, 0.2, 0.14), M.carvedDeep, items, { cast: false }));
     }
 
     // shikhara over the sanctum: a tall, tapering tower with ribs and corner spires
     {
+      const SZ = 8.9;
       const baseY = P + 4.05;
-      let w = 4.9;
+      let w = 5.1;
       let y = baseY;
       for (let i = 0; i < 7; i += 1) {
         const h = 0.78 - i * 0.055;
         const tier = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.9), i % 2 ? M.stoneWarm : M.carved);
-        tier.position.set(0, y + h / 2, 7.3);
+        tier.position.set(0, y + h / 2, SZ);
         tier.castShadow = true;
         tier.receiveShadow = true;
         temple.add(tier);
         // carved band at the foot of each tier
         const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.1, w * 0.9 + 0.14), M.carvedDeep);
-        band.position.set(0, y + 0.05, 7.3);
+        band.position.set(0, y + 0.05, SZ);
         temple.add(band);
         // vertical ribs on the front and back faces
         const ribs = [];
         for (let k = -2; k <= 2; k += 1) {
-          ribs.push({ x: k * (w / 5.4), y: y + h / 2, z: 7.3 - w * 0.452 - 0.02, sx: 1, sy: h / 0.5, sz: 1 });
-          ribs.push({ x: k * (w / 5.4), y: y + h / 2, z: 7.3 + w * 0.452 + 0.02, sx: 1, sy: h / 0.5, sz: 1 });
+          ribs.push({ x: k * (w / 5.4), y: y + h / 2, z: SZ - w * 0.452 - 0.02, sx: 1, sy: h / 0.5, sz: 1 });
+          ribs.push({ x: k * (w / 5.4), y: y + h / 2, z: SZ + w * 0.452 + 0.02, sx: 1, sy: h / 0.5, sz: 1 });
         }
         temple.add(instanced(new THREE.BoxGeometry(0.1, 0.5, 0.06), M.carvedDeep, ribs, { cast: false }));
         // corner mini-spires
         for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
           const spire = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 6), M.carved);
-          spire.position.set((cx * w) / 2, y + h + 0.08, 7.3 + (cz * w * 0.9) / 2);
+          spire.position.set((cx * w) / 2, y + h + 0.08, SZ + (cz * w * 0.9) / 2);
           temple.add(spire);
         }
         y += h;
         w *= 0.83;
       }
-      const kalasha = lathe([[0.34, 0], [0.4, 0.12], [0.2, 0.36], [0.3, 0.55], [0.12, 0.72], [0.03, 0.84]], 14, M.gold, { x: 0, y, z: 7.3 });
+      const kalasha = lathe([[0.34, 0], [0.4, 0.12], [0.2, 0.36], [0.3, 0.55], [0.12, 0.72], [0.03, 0.84]], 14, M.gold, { x: 0, y, z: SZ });
       temple.add(kalasha);
       const finialGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffc06a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-      finialGlow.position.set(0, y + 0.6, 7.3);
+      finialGlow.position.set(0, y + 0.6, SZ);
       finialGlow.scale.setScalar(2.4);
       temple.add(finialGlow);
     }
 
-    // sanctum: raised altar, railing, lamp stand
+    // ---- sanctum: a wide altar, a railing, the shrine and its niche ----
     {
-      const altar = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.62, 2.4), M.carved);
-      altar.position.set(0, P + 0.31, 8.0);
+      const ALTAR_Z = 9.15;                 // 7.95 … 10.35
+      const altar = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.62, 2.4), M.carved);
+      altar.position.set(0, P + 0.31, ALTAR_Z);
       altar.castShadow = true;
+      altar.receiveShadow = true;
       temple.add(altar);
       // carved front of the altar
-      const relief = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.36, 0.08), M.carvedDeep);
-      relief.position.set(0, P + 0.34, 6.76);
+      const relief = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.36, 0.08), M.carvedDeep);
+      relief.position.set(0, P + 0.34, ALTAR_Z - 1.24);
       temple.add(relief);
       const items = [];
-      for (let x = -3.1; x <= 3.1; x += 0.36) items.push({ x, y: P + 0.34, z: 6.7, rx: Math.PI / 2 });
+      for (let x = -3.9; x <= 3.9; x += 0.38) items.push({ x, y: P + 0.34, z: ALTAR_Z - 1.27, rx: Math.PI / 2 });
       temple.add(instanced(new THREE.TorusGeometry(0.11, 0.022, 6, 12), M.carved, items));
 
-      // low carved railing in front of the sanctum (character stops here)
-      for (let x = -3.6; x <= 3.6; x += 0.9) {
+      // low carved railing in front of the sanctum (the visitor stops here)
+      for (let x = -4.2; x <= 4.21; x += 0.84) {
         const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), M.carved);
-        post.position.set(x, P + 0.31, 6.35);
+        post.position.set(x, P + 0.31, 7.7);
         post.castShadow = true;
         temple.add(post);
         const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), M.brass);
-        knob.position.set(x, P + 0.66, 6.35);
+        knob.position.set(x, P + 0.66, 7.7);
         temple.add(knob);
       }
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.1, 0.16), M.carved);
-      rail.position.set(0, P + 0.55, 6.35);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.1, 0.16), M.carved);
+      rail.position.set(0, P + 0.55, 7.7);
       temple.add(rail);
-      rect(-3.8, 3.8, 6.2, 6.5, 1.15);
+      rect(-4.5, 4.5, 7.55, 7.85, 1.2);
 
-      // tiered brass lamp stand beside the sanctum
-      const stand = new THREE.Group();
-      const foot = lathe([[0.3, 0], [0.32, 0.06], [0.16, 0.16], [0.08, 0.4]], 10, M.brass);
-      stand.add(foot);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.05, 8), M.brass);
-      pole.position.y = 0.9;
-      stand.add(pole);
-      for (let i = 0; i < 3; i += 1) {
-        const dish = lathe([[0.26 - i * 0.05, 0], [0.27 - i * 0.05, 0.05], [0.06, 0.09]], 12, M.brass);
-        dish.position.y = 1.15 + i * 0.24;
-        stand.add(dish);
-        const wick = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 6), M.flame);
-        wick.position.y = 1.28 + i * 0.24;
-        stand.add(wick);
+      // tiered brass lamp stand on the left corner of the altar
+      {
+        const stand = new THREE.Group();
+        const foot = lathe([[0.3, 0], [0.32, 0.06], [0.16, 0.16], [0.08, 0.4]], 10, M.brass);
+        stand.add(foot);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.05, 8), M.brass);
+        pole.position.y = 0.9;
+        stand.add(pole);
+        for (let i = 0; i < 3; i += 1) {
+          const dish = lathe([[0.26 - i * 0.05, 0], [0.27 - i * 0.05, 0.05], [0.06, 0.09]], 12, M.brass);
+          dish.position.y = 1.15 + i * 0.24;
+          stand.add(dish);
+          const wick = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 6), M.flame);
+          wick.position.y = 1.28 + i * 0.24;
+          stand.add(wick);
+        }
+        stand.position.set(-3.5, P + 0.62, 8.9);
+        temple.add(stand);
+        circle(-3.5, 8.9, 0.4, 2.9);
       }
-      stand.position.set(3.05, P + 0.62, 7.0);
-      temple.add(stand);
-      circle(3.05, 7.0, 0.4, 2.7);
 
-      // five diyas on the threshold of the sanctum
+      // five diyas on the threshold of the sanctum, lit one by one
       const diyaSpots = [];
       for (let i = 0; i < 5; i += 1) {
         const x = -1.4 + i * 0.7;
         const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 0.07, 10), M.brass);
-        bowl.position.set(x, P + 0.65, 6.62);
+        bowl.position.set(x, P + 0.65, 8.16);
         temple.add(bowl);
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.13, 6), new THREE.MeshBasicMaterial({ color: 0xffcf8a, transparent: true, opacity: 0 }));
-        flame.position.set(x, P + 0.75, 6.62);
+        flame.position.set(x, P + 0.75, 8.16);
         temple.add(flame);
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb060, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-        glow.position.set(x, P + 0.78, 6.62);
+        glow.position.set(x, P + 0.78, 8.16);
         glow.scale.setScalar(0.9);
         temple.add(glow);
-        diyaSpots.push({ flame, glow, x, y: P + 0.7, z: 6.62 });
+        diyaSpots.push({ flame, glow, x, y: P + 0.7, z: 8.16 });
       }
       hall.diyas = diyaSpots;
 
-      // hanging brass lamps in the hall (a chain and a pierced shade)
-      for (const [lx, lz] of [[-1.7, 2.2], [1.7, 4.6]]) {
+      // four hanging brass lamps in the hall (a chain and a pierced shade)
+      for (const [lx, lz] of [[-2.1, 2.5], [2.1, 2.5], [-2.1, 5.7], [2.1, 5.7]]) {
         const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 5), M.bronze);
-        chain.position.set(lx, P + 3.05, lz);
+        chain.position.set(lx, P + 3.0, lz);
         temple.add(chain);
         const shade = lathe([[0.02, 0], [0.05, 0.06], [0.2, 0.24], [0.26, 0.4], [0.2, 0.42]], 12, M.brass);
-        shade.position.set(lx, P + 2.5, lz);
+        shade.position.set(lx, P + 2.45, lz);
         temple.add(shade);
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
-        bulb.position.set(lx, P + 2.55, lz);
+        bulb.position.set(lx, P + 2.5, lz);
         temple.add(bulb);
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb066, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
-        halo.position.set(lx, P + 2.55, lz);
+        halo.position.set(lx, P + 2.5, lz);
         halo.scale.setScalar(1.4);
         temple.add(halo);
-        const light = new THREE.PointLight(0xffb066, 7, 9, 2);
-        light.position.set(lx, P + 2.45, lz);
+        const light = new THREE.PointLight(0xffb066, 6.5, 9, 2);
+        light.position.set(lx, P + 2.4, lz);
         temple.add(light);
         hall.lamps.push(light);
-        world.lamps.push({ x: lx, y: P + 2.55, z: lz, color: 0xffb066, size: 1 });
+        world.lamps.push({ x: lx, y: P + 2.5, z: lz, color: 0xffb066, size: 1 });
       }
 
-      // incense: a brass burner on a little stone console against the west wall.
-      // The sticks are unlit until the visitor lights them; then the smoke rises.
-      {
-        const IX = -4.32, IZ = 2.4;
-        const console = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.52), M.carved);
-        console.position.set(IX, P + 0.45, IZ);
-        console.castShadow = true;
-        console.receiveShadow = true;
-        temple.add(console);
-        const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.62), M.carvedDeep);
-        shelf.position.set(IX, P + 0.9, IZ);
-        temple.add(shelf);
-        const burner = lathe([[0.15, 0], [0.18, 0.05], [0.12, 0.14], [0.05, 0.2]], 12, M.brass, { x: IX, y: P + 0.94, z: IZ });
-        temple.add(burner);
-        const ash = new THREE.Mesh(new THREE.CircleGeometry(0.14, 14), std({ color: 0x6e6660, roughness: 1 }));
-        ash.rotation.x = -Math.PI / 2;
-        ash.position.set(IX, P + 1.1, IZ);
-        temple.add(ash);
-        const sticks = [];
-        for (let i = 0; i < 3; i += 1) {
-          const a = (i / 3) * Math.PI * 2 + 0.4;
-          const sx = IX + Math.cos(a) * 0.045;
-          const sz = IZ + Math.sin(a) * 0.045;
-          const stick = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.006, 0.007, 0.3, 5),
-            std({ color: 0x6b4a34, roughness: 0.95 }),
-          );
-          stick.position.set(sx, P + 1.25, sz);
-          temple.add(stick);
-          const ember = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0 }));
-          ember.position.set(sx, P + 1.4, sz);
-          temple.add(ember);
-          const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xff9a4a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-          halo.position.copy(ember.position);
-          halo.scale.setScalar(0.28);
-          temple.add(halo);
-          sticks.push({ ember, halo, seed: i * 1.7 });
-        }
-        const smoke = [];
-        for (let i = 0; i < 9; i += 1) {
-          const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.dust, color: 0xd8c8b8, transparent: true, opacity: 0, depthWrite: false }));
-          s.position.set(IX, P + 1.4, IZ);
-          s.scale.setScalar(0.25);
-          temple.add(s);
-          smoke.push(s);
-        }
-        world.incenseSticks = sticks;
-        world.updates.push((dt, t) => {
-          const lit = devices.incense;
-          sticks.forEach((s) => {
-            s.ember.material.opacity += ((lit ? 0.95 : 0) - s.ember.material.opacity) * Math.min(1, dt * 2.2);
-            s.halo.material.opacity += ((lit ? 0.55 : 0) - s.halo.material.opacity) * Math.min(1, dt * 2.2);
-            const flick = 0.85 + 0.15 * Math.sin(t * 5.5 + s.seed) * Math.sin(t * 2.1 + s.seed);
-            s.halo.scale.setScalar(0.26 * flick);
-          });
-          smoke.forEach((s, i) => {
-            const p = ((t * 0.055 + i / smoke.length) % 1);
-            s.position.y = P + 1.4 + p * 2.0;
-            s.position.x = IX + Math.sin(p * 4.4 + i) * (0.1 + p * 0.5) + p * 0.25;
-            s.position.z = IZ + Math.cos(p * 3.2 + i * 0.7) * (0.08 + p * 0.35);
-            s.scale.setScalar((0.16 + p * 0.62) * (0.6 + lit * 0.4));
-            s.material.opacity = lit * 0.15 * (1 - p) * Math.min(1, p * 5);
-          });
-        });
-      }
-    }
-
-    // ---- shrine niche at the back of the sanctum ----
-    {
-      const z0 = 9.02;
+      // ---- shrine niche at the back of the sanctum, with a gold mandala ----
+      const z0 = INNER_BACK - 0.05;
       const darkStone = std({ map: repeat(T.marble, 2, 2), color: 0x6d4436, roughness: 0.8 });
-      const back = new THREE.Mesh(new THREE.BoxGeometry(3.9, 2.7, 0.14), darkStone);
-      back.position.set(0, P + 1.35, z0);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(4.9, 3.06, 0.14), darkStone);
+      back.position.set(0, P + 1.5, z0);
       back.receiveShadow = true;
       temple.add(back);
       // niche side pilasters, lintel and a stepped crown
       for (const sx of [-1, 1]) {
-        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.7, 0.34), M.carved);
-        pil.position.set(sx * 2.0, P + 1.35, z0 - 0.16);
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.36, 3.0, 0.36), M.carved);
+        pil.position.set(sx * 2.45, P + 1.5, z0 - 0.16);
         pil.castShadow = true;
         temple.add(pil);
-        for (const y of [0.55, 1.7, 2.5]) {
-          const band = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.42), M.carvedDeep);
-          band.position.set(sx * 2.0, P + y, z0 - 0.16);
+        for (const y of [0.55, 1.8, 2.75]) {
+          const band = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.09, 0.44), M.carvedDeep);
+          band.position.set(sx * 2.45, P + y, z0 - 0.16);
           temple.add(band);
         }
       }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.3, 0.4), M.carved);
-      lintel.position.set(0, P + 2.82, z0 - 0.16);
-      lintel.castShadow = true;
-      temple.add(lintel);
+      const nicheLintel = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.3, 0.4), M.carved);
+      nicheLintel.position.set(0, P + 3.06, z0 - 0.16);
+      nicheLintel.castShadow = true;
+      temple.add(nicheLintel);
       for (let i = 0; i < 3; i += 1) {
-        const tier = new THREE.Mesh(new THREE.BoxGeometry(4.9 - i * 0.7, 0.22, 0.34), i % 2 ? M.stoneWarm : M.carved);
-        tier.position.set(0, P + 3.0 + i * 0.2, z0 - 0.18);
+        const tier = new THREE.Mesh(new THREE.BoxGeometry(5.8 - i * 0.8, 0.22, 0.34), i % 2 ? M.stoneWarm : M.carved);
+        tier.position.set(0, P + 3.22 + i * 0.2, z0 - 0.18);
         temple.add(tier);
       }
       // a garland of marigold swags across the niche
       const garlandItems = [];
-      for (let i = 0; i < 26; i += 1) {
-        const t = i / 25;
-        const x = -1.9 + t * 3.8;
-        const sag = Math.sin(t * Math.PI) * 0.42;
-        garlandItems.push({ x, y: P + 2.62 - sag, z: z0 - 0.3, s: 0.8 + (i % 3) * 0.1 });
+      for (let i = 0; i < 32; i += 1) {
+        const t = i / 31;
+        const x = -2.35 + t * 4.7;
+        const sag = Math.sin(t * Math.PI) * 0.46;
+        garlandItems.push({ x, y: P + 2.82 - sag, z: z0 - 0.3, s: 0.8 + (i % 3) * 0.1 });
       }
       temple.add(instanced(new THREE.SphereGeometry(0.075, 6, 5), M.marigold, garlandItems, { cast: false }));
 
+      // a stone arch framing the niche
+      {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.17, 8, 28, Math.PI), M.carved);
+        arch.position.set(0, P + 0.62, z0 - 0.12);
+        arch.castShadow = true;
+        temple.add(arch);
+        for (const sx of [-1, 1]) {
+          const springer = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.9, 0.34), M.carved);
+          springer.position.set(sx * 2.55, P + 0.18, z0 - 0.12);
+          temple.add(springer);
+        }
+        // gold keystone
+        const key = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), M.gold);
+        key.position.set(0, P + 3.24, z0 - 0.24);
+        temple.add(key);
+      }
+
+      // the gold mandala: rings, petals and a boss, glowing behind the shrine lamp
+      {
+        const mandala = new THREE.Group();
+        mandala.position.set(0, P + 2.12, z0 - 0.14);
+        const discMat = std({ color: 0xd8a552, roughness: 0.42, metalness: 0.55, emissive: 0x4a2a06, emissiveIntensity: 0.3, side: THREE.DoubleSide });
+        const rings = [[1.16, 0.05], [1.0, 0.03], [0.62, 0.035], [0.4, 0.03], [0.2, 0.05]];
+        for (const [r, w] of rings) {
+          const ring = new THREE.Mesh(new THREE.RingGeometry(r - w, r, 48), discMat);
+          mandala.add(ring);
+        }
+        const petals = [];
+        for (let i = 0; i < 24; i += 1) {
+          const a = (i / 24) * Math.PI * 2;
+          petals.push({
+            x: Math.cos(a) * 0.82, y: Math.sin(a) * 0.82, z: 0.01,
+            sx: 0.09, sy: 0.28, sz: 1, rz: a - Math.PI / 2,
+          });
+        }
+        for (let i = 0; i < 12; i += 1) {
+          const a = (i / 12) * Math.PI * 2 + 0.26;
+          petals.push({
+            x: Math.cos(a) * 0.3, y: Math.sin(a) * 0.3, z: 0.012,
+            sx: 0.06, sy: 0.16, sz: 1, rz: a - Math.PI / 2,
+          });
+        }
+        mandala.add(instanced(new THREE.CircleGeometry(1, 8), discMat, petals, { cast: false }));
+        const boss = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), M.gold);
+        boss.position.z = 0.05;
+        mandala.add(boss);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.halo, color: 0xffc070, transparent: true, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false }));
+        halo.scale.setScalar(3.1);
+        halo.position.z = 0.1;
+        mandala.add(halo);
+        temple.add(mandala);
+      }
+
       // the shrine lamp: a five-tier brass stand, the warmest light in the hall
       const shrine = new THREE.Group();
-      shrine.position.set(0, P + 0.62, 8.55);
+      shrine.position.set(0, P + 0.62, 9.7);
       const baseP = lathe([[0.52, 0], [0.54, 0.1], [0.34, 0.24], [0.18, 0.34], [0.1, 0.5]], 14, M.brass);
       shrine.add(baseP);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.5, 10), M.brass);
@@ -1147,78 +1240,356 @@ export function buildWorld(scene, T, renderer) {
       shrine.add(finial);
       temple.add(shrine);
 
-      const shrineLight = new THREE.PointLight(0xffa860, 9, 10, 2);
-      shrineLight.position.set(0, P + 2.5, 8.3);
+      const shrineLight = new THREE.PointLight(0xffa860, 11, 12, 2);
+      shrineLight.position.set(0, P + 2.5, 9.4);
       temple.add(shrineLight);
       hall.lamps.push(shrineLight);
       const shrineGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb066, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
-      shrineGlow.position.set(0, P + 2.2, 8.4);
+      shrineGlow.position.set(0, P + 2.2, 9.5);
       shrineGlow.scale.setScalar(3.4);
       temple.add(shrineGlow);
 
-      // a marble platform and a pair of brass offering bowls in front of the shrine
-      const plat = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 1.0), M.marble);
-      plat.position.set(0, P + 0.71, 7.55);
+      // a marble platform and the pair of brass offering bowls before the shrine
+      const plat = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.18, 1.15), std({ map: repeat(T.marbleWhite, 2, 2), color: 0xe4c8a8, roughness: 0.5 }));
+      plat.position.set(0, P + 0.71, 8.95);
       plat.receiveShadow = true;
       temple.add(plat);
       for (const sx of [-1, 1]) {
         const bowlSmall = lathe([[0.16, 0], [0.17, 0.05], [0.09, 0.1]], 10, M.brass);
-        bowlSmall.position.set(sx * 0.9, P + 0.8, 7.5);
+        bowlSmall.position.set(sx * 1.15, P + 0.8, 8.9);
         temple.add(bowlSmall);
       }
+
+      // ---- the altar dressing: brass vases of marigolds, an offering tray,
+      //      small lotus lamps and carved stone pillars either side ----
+      {
+        const brassVase = (x) => {
+          const vase = lathe([[0.13, 0], [0.17, 0.05], [0.12, 0.16], [0.07, 0.24], [0.10, 0.34], [0.14, 0.4], [0.12, 0.44]], 14, M.brass);
+          vase.position.set(x, P + 0.62, 9.5);
+          temple.add(vase);
+          const bouquet = [];
+          for (let i = 0; i < 26; i += 1) {
+            const a = rand() * Math.PI * 2;
+            const r = Math.sqrt(rand()) * 0.22;
+            const h = 0.5 + rand() * 0.3;
+            bouquet.push({
+              x: x + Math.cos(a) * r,
+              y: P + 0.62 + h - r * 0.5,
+              z: 9.5 + Math.sin(a) * r * 0.8,
+              sx: 0.05 + rand() * 0.035, sy: 0.045 + rand() * 0.03, sz: 0.05 + rand() * 0.035,
+            });
+          }
+          temple.add(instanced(new THREE.SphereGeometry(1, 7, 5), M.marigold, bouquet, { cast: false }));
+          // green stalks under the blooms
+          const stalks = [];
+          for (let i = 0; i < 9; i += 1) {
+            const a = (i / 9) * Math.PI * 2;
+            stalks.push({ x: x + Math.cos(a) * 0.09, y: P + 0.62 + 0.24, z: 9.5 + Math.sin(a) * 0.07, sx: 1, sy: 0.3, sz: 1 });
+          }
+          temple.add(instanced(new THREE.CylinderGeometry(0.008, 0.01, 1, 4), M.leaf, stalks, { cast: false }));
+        };
+        brassVase(-2.35);
+        brassVase(2.35);
+
+        // offering tray with coconuts and fruit
+        {
+          const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.06, 20), M.brass);
+          tray.position.set(2.95, P + 0.66, 8.62);
+          tray.castShadow = true;
+          temple.add(tray);
+          const nuts = [[-0.16, 0.05], [0.14, 0.1], [0.02, -0.18]];
+          for (const [dx, dz] of nuts) {
+            const nut = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), std({ color: 0x6f4a2c, roughness: 0.85 }));
+            nut.position.set(2.95 + dx, P + 0.78, 8.62 + dz);
+            nut.scale.set(1, 0.9, 1);
+            temple.add(nut);
+          }
+          for (const [dx, dz, c] of [[0.2, -0.12, 0xd9a03a], [-0.2, -0.16, 0xbe3f2a], [0.14, 0.22, 0xd9a03a]]) {
+            const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.075, 9, 7), std({ color: c, roughness: 0.7 }));
+            fruit.position.set(2.95 + dx, P + 0.74, 8.62 + dz);
+            temple.add(fruit);
+          }
+        }
+
+        // small lotus lamps on the altar
+        for (const lx of [-3.3, 3.55]) {
+          const g = new THREE.Group();
+          for (let ring = 0; ring < 2; ring += 1) {
+            const n = 7 - ring;
+            for (let i = 0; i < n; i += 1) {
+              const a = (i / n) * Math.PI * 2 + ring * 0.6;
+              const petal = new THREE.Mesh(new THREE.SphereGeometry(0.06, 7, 6), M.petalPink);
+              petal.scale.set(0.5, 0.4, 1.5);
+              petal.position.set(Math.cos(a) * (0.08 + ring * 0.05), 0.04 + ring * 0.05, Math.sin(a) * (0.08 + ring * 0.05));
+              petal.rotation.y = -a;
+              petal.rotation.z = -0.5;
+              g.add(petal);
+            }
+          }
+          const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.05, 10), M.brass);
+          cup.position.y = 0.06;
+          g.add(cup);
+          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.1, 6), M.flame);
+          flame.position.y = 0.14;
+          g.add(flame);
+          const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb066, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+          glow.position.y = 0.12;
+          glow.scale.setScalar(0.4);
+          g.add(glow);
+          g.position.set(lx, P + 0.62, 8.35);
+          temple.add(g);
+        }
+
+        // two carved stone pillars framing the shrine
+        for (const sx of [-1, 1]) {
+          const px = sx * 3.75;
+          const pz = 9.75;
+          const foot = lathe([[0.3, 0], [0.32, 0.08], [0.24, 0.2], [0.2, 0.3]], 12, M.carved, { x: px, y: P + 0.62, z: pz });
+          temple.add(foot);
+          const shaftP = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 2.3, 12), M.carved);
+          shaftP.position.set(px, P + 1.9, pz);
+          shaftP.castShadow = true;
+          temple.add(shaftP);
+          for (const y of [0.9, 1.9, 2.85]) {
+            const band = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 14), M.gold);
+            band.rotation.x = Math.PI / 2;
+            band.position.set(px, P + y, pz);
+            temple.add(band);
+          }
+          const capP = lathe([[0.2, 0], [0.3, 0.1], [0.34, 0.24], [0.14, 0.32]], 10, M.carved, { x: px, y: P + 3.02, z: pz });
+          temple.add(capP);
+          circle(px, pz, 0.26, 3.7);
+        }
+      }
+    }
+
+    // ---- arched candle niches along both side walls ----
+    {
+      const dark = std({ color: 0x3d2418, roughness: 0.92 });
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd08a });
+      for (const sx of [-1, 1]) {
+        for (const z of [2.55, 4.9, 7.25]) {
+          const x = sx * (HALF_IN - 0.05);
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.04, 0.8), M.carved);
+          frame.position.set(x, P + 1.52, z);
+          frame.castShadow = true;
+          temple.add(frame);
+          const recess = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.86, 0.6), dark);
+          recess.position.set(x - sx * 0.06, P + 1.55, z);
+          temple.add(recess);
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 0.72), M.carved);
+          shelf.position.set(x - sx * 0.08, P + 1.13, z);
+          shelf.castShadow = true;
+          temple.add(shelf);
+          const cap = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.05, 6, 14, Math.PI), M.carvedDeep);
+          cap.rotation.y = Math.PI / 2;
+          cap.position.set(x - sx * 0.02, P + 1.96, z);
+          temple.add(cap);
+          // a brass candle holder and its flame
+          const holder = lathe([[0.09, 0], [0.1, 0.03], [0.05, 0.07], [0.045, 0.12]], 10, M.brass, { x: x - sx * 0.1, y: P + 1.175, z });
+          temple.add(holder);
+          const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.16, 10), std({ color: 0xf0e2c8, roughness: 0.85 }));
+          candle.position.set(x - sx * 0.1, P + 1.26, z);
+          temple.add(candle);
+          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.1, 6), flameMat);
+          flame.position.set(x - sx * 0.1, P + 1.38, z);
+          temple.add(flame);
+          const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb266, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+          glow.position.set(x - sx * 0.16, P + 1.38, z);
+          glow.scale.setScalar(0.72);
+          temple.add(glow);
+          hall.niches.push({ flame, glow });
+        }
+      }
+    }
+
+    // ---- marigold garlands between the pillars and under the beams ----
+    {
+      const beads = [];
+      const swag = (x0, y0, z0, x1, y1, z1, sag = 0.34, n = 20) => {
+        for (let i = 0; i <= n; i += 1) {
+          const t = i / n;
+          beads.push({
+            x: x0 + (x1 - x0) * t,
+            y: y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * sag,
+            z: z0 + (z1 - z0) * t,
+            s: 0.8 + (i % 3) * 0.12,
+          });
+        }
+      };
+      for (const sx of [-1, 1]) {
+        const x = sx * 4.55;
+        swag(x, P + 3.02, 1.6, x, P + 3.02, 4.1, 0.3, 16);
+        swag(x, P + 3.02, 4.1, x, P + 3.02, 6.6, 0.3, 16);
+      }
+      swag(-4.55, P + 3.06, 2.75, 4.55, P + 3.06, 2.75, 0.46, 22);
+      swag(-4.55, P + 3.06, 5.35, 4.55, P + 3.06, 5.35, 0.46, 22);
+      swag(-2.5, P + 3.4, 0.55, 2.5, P + 3.4, 0.55, 0.3, 16);
+      temple.add(instanced(new THREE.SphereGeometry(0.075, 6, 5), M.marigold, beads, { cast: false }));
     }
 
     // ---- ceiling: a carved coffer grid under the roof, on a warm frieze ----
     {
-      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(9.7, 8.9), std({ map: repeat(T.woodDark, 3, 3), color: 0x9c6a49, roughness: 0.86 }));
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 10.4), std({ map: repeat(T.woodDark, 3, 3), color: 0x9c6a49, roughness: 0.86 }));
       ceil.rotation.x = Math.PI / 2;
-      ceil.position.set(0, P + 3.3, 4.75);
+      ceil.position.set(0, P + 3.3, PLINTH_Z + 0.1);
       ceil.receiveShadow = true;
       temple.add(ceil);
       const coffers = [];
-      for (let x = -4.2; x <= 4.2; x += 0.9) {
-        for (let z = 0.9; z <= 8.6; z += 0.9) {
+      for (let x = -5.3; x <= 5.3; x += 0.92) {
+        for (let z = 0.9; z <= 10.0; z += 0.92) {
           coffers.push({ x, y: P + 3.26, z, sx: 1, sy: 1, sz: 1 });
         }
       }
-      temple.add(instanced(new THREE.BoxGeometry(0.62, 0.06, 0.62), M.carvedDeep, coffers, { cast: false }));
-      for (let z = 0.9; z <= 8.8; z += 1.9) {
-        const beam = new THREE.Mesh(new THREE.BoxGeometry(9.9, 0.2, 0.22), M.woodDark);
-        beam.position.set(0, P + 3.34, z);
-        temple.add(beam);
-      }
+      temple.add(instanced(new THREE.BoxGeometry(0.64, 0.06, 0.64), M.carvedDeep, coffers, { cast: false }));
       // frieze band along the top of both walls
       for (const sx of [-1, 1]) {
         const frieze = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, HALL_BACK - HALL_FRONT), M.carvedDeep);
-        frieze.position.set(sx * (WALL_X - 0.2), P + 3.1, (HALL_FRONT + HALL_BACK) / 2);
+        frieze.position.set(sx * (HALF_IN - 0.02), P + 3.05, HALL_MID);
         temple.add(frieze);
         const motifs = [];
-        for (let z = HALL_FRONT + 0.6; z < HALL_BACK - 0.3; z += 0.62) {
-          motifs.push({ x: sx * (WALL_X - 0.29), y: P + 3.1, z, rx: Math.PI / 2 });
+        for (let z = HALL_FRONT + 0.6; z < HALL_BACK - 0.3; z += 0.64) {
+          motifs.push({ x: sx * (HALF_IN - 0.12), y: P + 3.05, z, rx: Math.PI / 2 });
         }
         temple.add(instanced(new THREE.TorusGeometry(0.12, 0.022, 5, 10), M.carved, motifs, { cast: false }));
       }
     }
 
-    // interior floor: polished marble aisle with a warm runner of stone
-    const aisle = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 8.4), M.marble);
+    // ---- interior floor: polished marble with a red runner and a gold border ----
+    const aisle = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 10.1), M.marble);
     aisle.rotation.x = -Math.PI / 2;
-    aisle.position.set(0, P + 0.008, 4.6);
+    aisle.position.set(0, P + 0.008, PLINTH_Z + 0.15);
     aisle.receiveShadow = true;
     temple.add(aisle);
-    const runner = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 7.6), std({ color: 0x8e4536, roughness: 0.82 }));
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 7.35), std({ color: 0x8e4536, roughness: 0.82 }));
     runner.rotation.x = -Math.PI / 2;
-    runner.position.set(0, P + 0.014, 3.4);
+    runner.position.set(0, P + 0.014, 4.05);
     runner.receiveShadow = true;
     temple.add(runner);
+    for (const sx of [-1, 1]) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 7.35), std({ color: 0xd8a55c, roughness: 0.5, metalness: 0.4 }));
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(sx * 1.16, P + 0.016, 4.05);
+      temple.add(strip);
+    }
+
+    // ---- petals scattered down both sides of the runner ----
+    {
+      const geo = new THREE.CircleGeometry(1, 6);
+      geo.rotateX(-Math.PI / 2);
+      const petals = [];
+      for (let i = 0; i < 120; i += 1) {
+        const side = i % 2 ? 1 : -1;
+        const s = 0.035 + rand() * 0.035;
+        petals.push({
+          x: side * (1.3 + rand() * 2.6),
+          y: P + 0.022,
+          z: 0.75 + rand() * 6.5,
+          sx: s, sy: s * 0.4, sz: s * 1.3,
+          ry: rand() * 6.28,
+        });
+      }
+      // and a drift of petals across the altar step
+      for (let i = 0; i < 40; i += 1) {
+        const s = 0.035 + rand() * 0.03;
+        petals.push({
+          x: (rand() - 0.5) * 8.0,
+          y: P + 0.022,
+          z: 7.35 + rand() * 0.6,
+          sx: s, sy: s * 0.4, sz: s * 1.3,
+          ry: rand() * 6.28,
+        });
+      }
+      temple.add(instanced(geo, M.marigold, petals, { cast: false }));
+      temple.add(instanced(geo, M.petalWhite, petals.filter((_, i) => i % 9 === 0), { cast: false }));
+    }
+
+    // ---- six meditation mats, three down each side of the aisle ----
+    {
+      const spots = [
+        [-2.95, 2.9], [-2.95, 4.7], [-2.95, 6.5],
+        [2.95, 2.9], [2.95, 4.7], [2.95, 6.5],
+      ];
+      const bodies = [];
+      const cushions = [];
+      const rims = [];
+      const knots = [];
+      for (const [mx, mz] of spots) {
+        bodies.push({ x: mx, y: P + 0.03, z: mz, sx: 1, sy: 1, sz: 1 });
+        cushions.push({ x: mx, y: P + 0.085, z: mz, sx: 1, sy: 1, sz: 1 });
+        rims.push({ x: mx, y: P + 0.06, z: mz, sx: 1, sy: 1, sz: 1 });
+        knots.push({ x: mx + 0.5, y: P + 0.09, z: mz, sx: 1, sy: 1, sz: 1 });
+        hall.mats.push({ x: mx, z: mz });
+      }
+      const matMat = std({ map: repeat(T.fabric, 3, 3), color: 0xc98a4e, roughness: 0.96 });
+      temple.add(instanced(new THREE.CylinderGeometry(0.5, 0.52, 0.06, 22), matMat, bodies));
+      // a soft stuffed cushion on each mat, so it reads as somewhere to sit
+      temple.add(instanced(new THREE.SphereGeometry(0.48, 18, 10), matMat, cushions.map((c) => ({ ...c, sy: 0.22 }))));
+      temple.add(instanced(new THREE.TorusGeometry(0.51, 0.024, 6, 26), std({ color: 0xe0b26a, roughness: 0.7 }), rims.map((r) => ({ ...r, rx: Math.PI / 2 })), { cast: false }));
+      temple.add(instanced(new THREE.SphereGeometry(0.05, 8, 6), std({ color: 0xe0b26a, roughness: 0.7 }), knots, { cast: false }));
+    }
+
+    // ---- the lamps the visitor lights: a pair at the entry and a stand
+    //      against each side wall, each with its own flames and halo ----
+    {
+      const flame = (x, y, z, s = 0.85) => {
+        const mesh = new THREE.Mesh(
+          new THREE.ConeGeometry(0.042, 0.13, 6),
+          new THREE.MeshBasicMaterial({ color: 0xffcf8a, transparent: true, opacity: 0 }),
+        );
+        mesh.position.set(x, y, z);
+        temple.add(mesh);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb060, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+        glow.position.set(x, y + 0.02, z);
+        glow.scale.setScalar(s);
+        temple.add(glow);
+        return { mesh, glow };
+      };
+      const cluster = (id, flames, x, y, z) => {
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.halo, color: 0xffb066, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+        halo.position.set(x, y, z);
+        halo.scale.setScalar(2.6);
+        temple.add(halo);
+        hall.lampClusters[id] = { level: 0, flames, halo };
+      };
+
+      // the entry pair: small brass pedestal lamps, one each side of the aisle
+      for (const sx of [-1, 1]) {
+        const x = sx * 1.95, z = 1.15;
+        temple.add(lathe([[0.22, 0], [0.24, 0.05], [0.12, 0.14], [0.07, 0.4]], 10, M.brass, { x, y: P, z }));
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.9, 8), M.brass);
+        pole.position.set(x, P + 0.72, z);
+        temple.add(pole);
+        temple.add(lathe([[0.2, 0], [0.21, 0.05], [0.08, 0.1]], 12, M.brass, { x, y: P + 1.16, z }));
+        const flames = [flame(x, P + 1.34, z, 0.8)];
+        cluster(sx < 0 ? 'lampGateW' : 'lampGateE', flames, x, P + 1.42, z);
+        circle(x, z, 0.36, 1.6);
+      }
+
+      // the wall stands: three tiers of brass, taller than a person
+      for (const sx of [-1, 1]) {
+        const x = sx * 5.2, z = 3.0;
+        temple.add(lathe([[0.3, 0], [0.32, 0.06], [0.18, 0.18], [0.1, 0.44]], 12, M.brass, { x, y: P, z }));
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.3, 8), M.brass);
+        pole.position.set(x, P + 0.95, z);
+        temple.add(pole);
+        const flames = [];
+        for (let i = 0; i < 3; i += 1) {
+          const y = P + 1.18 + i * 0.22;
+          const r = 0.26 - i * 0.045;
+          temple.add(lathe([[r, 0], [r + 0.02, 0.04], [r * 0.5, 0.08], [0.05, 0.1]], 12, M.brass, { x, y, z }));
+          flames.push(flame(x + (i % 2 ? 0.09 : -0.09), y + 0.12, z + (i === 1 ? 0.09 : -0.04), 0.72));
+        }
+        cluster(sx < 0 ? 'lampWallW' : 'lampWallE', flames, x, P + 1.55, z);
+        circle(x, z, 0.36, 2.4);
+      }
+    }
 
     // warm interior light
-    const hallLight = new THREE.PointLight(0xffb070, 6, 12, 2);
-    hallLight.position.set(0, P + 2.6, 4.4);
+    const hallLight = new THREE.PointLight(0xffb070, 10, 15, 2);
+    hallLight.position.set(0, P + 2.7, 4.6);
     temple.add(hallLight);
     hall.lamps.push(hallLight);
-
-    // a black marble step at the threshold, and a bell rope? no — keep the plan clean
   }
 
   /* ------------------------------ bell garden ------------------------------ */
@@ -1438,7 +1809,7 @@ export function buildWorld(scene, T, renderer) {
     const leaves = [];
     const flowerColors = [M.marigold, M.hibiscus, M.petalWhite, M.hyacinth, M.petalPink];
     const beds = [
-      [-14.6, -0.2, 2.6], [-10.2, -1.4, 1.9], [-15.2, 5.4, 2.2], [-8.6, 3.4, 1.7],
+      [-14.6, -0.2, 2.6], [-10.2, -1.4, 1.9], [-15.2, 5.4, 2.2], [-10.1, 3.1, 1.45],
       [-13.4, 6.2, 1.5], [-9.4, 6.6, 1.2], [-11.4, -2.2, 1.4], [-15.6, 2.6, 1.3],
     ];
     for (const [cx, cz, radius] of beds) {
@@ -1983,14 +2354,14 @@ export function buildWorld(scene, T, renderer) {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
       geo.computeVertexNormals();
       const m = new THREE.Mesh(geo, material);
-      m.position.y = 0.017;
+      m.position.y = 0.026;
       m.receiveShadow = true;
       return m;
     }
-    const leftCurve = [[-2.2, -1.4], [-4.0, -1.0], [-5.6, 0.2], [-6.4, 2.2], [-6.6, 5.0], [-6.6, 9.0], [-5.6, 11.6], [-3.4, 12.3], [-1.5, 12.5]];
-    const rightCurve = [[2.2, -1.4], [4.0, -1.0], [5.6, 0.2], [6.4, 2.2], [6.6, 5.0], [6.6, 9.0], [5.6, 11.6], [3.4, 12.3], [1.5, 12.5]];
-    scene.add(pathQuad(leftCurve, 2.2, M.path));
-    scene.add(pathQuad(rightCurve, 2.2, M.path));
+    const leftCurve = [[-2.2, -1.4], [-4.2, -0.9], [-6.0, 0.4], [-7.1, 2.4], [-7.4, 5.2], [-7.3, 9.0], [-6.6, 11.2], [-4.4, 12.1], [-1.8, 12.4]];
+    const rightCurve = [[2.2, -1.4], [4.2, -0.9], [6.0, 0.4], [7.1, 2.4], [7.4, 5.2], [7.3, 9.0], [6.6, 11.2], [4.4, 12.1], [1.8, 12.4]];
+    scene.add(pathQuad(leftCurve, 1.7, M.path));
+    scene.add(pathQuad(rightCurve, 1.7, M.path));
 
     // garden branch and pond branch
     scene.add(pathQuad([[-6.3, 0.6], [-8.0, 0.4], [-9.0, 0.5], [-9.8, 1.0]], 1.6, M.path));
@@ -2004,7 +2375,7 @@ export function buildWorld(scene, T, renderer) {
       dots.push({ x: -1.9, y: 0.022, z, rx: -Math.PI / 2 });
       dots.push({ x: 1.9, y: 0.022, z, rx: -Math.PI / 2 });
     }
-    for (const [px, pz] of [[-6.9, 3.2], [-6.9, 7.2], [6.9, 3.2], [6.9, 7.2], [-4.6, 12.0], [4.6, 12.0]]) {
+    for (const [px, pz] of [[-7.4, 3.2], [-7.4, 7.2], [7.4, 3.2], [7.4, 7.2], [-4.6, 12.0], [4.6, 12.0]]) {
       dots.push({ x: px, y: 0.022, z: pz, rx: -Math.PI / 2 });
     }
     scene.add(instanced(dotGeo, dotMat, dots, { cast: false }));
@@ -2170,11 +2541,11 @@ export function buildWorld(scene, T, renderer) {
 
   /* ------------------------------ height + nav ----------------------------- */
 
-  const PLINTH = { minX: -5.7, maxX: 5.7, minZ: -0.9, maxZ: 9.5, y: 0.42 };
+  const PLINTH = { minX: -6.9, maxX: 6.9, minZ: -0.9, maxZ: 11.1, y: 0.42 };
   const TERRACE = { minX: -8.4, maxX: 8.4, minZ: 13.55, maxZ: 20.35, y: 1.25 };
 
   function heightAt(x, z) {
-    if (x > -2.0 && x < 2.0 && z >= -2.35 && z <= PLINTH.minZ) {
+    if (x > -2.7 && x < 2.7 && z >= -2.35 && z <= PLINTH.minZ) {
       const t = (z + 2.35) / (PLINTH.minZ + 2.35);
       return PLINTH.y * Math.min(1, Math.max(0, t));
     }
@@ -2347,11 +2718,14 @@ export function buildWorld(scene, T, renderer) {
 
   const devices = {
     bells: [],
+    hallBells: [],
     diyas: [],
     offers: 0,
-    incense: 0,
+    incense: {},
+    piles: {},
     ribbons: [],
     ribbonSlots: 0,
+    ribbonLines: {},
   };
   world.devices = devices;
 
@@ -2435,6 +2809,129 @@ export function buildWorld(scene, T, renderer) {
     devices.bells.forEach((b, i) => { b.swayVel += 2.4 - i * 0.35; });
   };
 
+  /* ---- the hall bells: a pair hanging just inside the entrance ---- */
+  {
+    const cordMat = std({ color: 0xb08252, roughness: 0.96 });
+    for (const sx of [-1, 1]) {
+      const x = sx * 2.45, z = 0.62;
+      const root = new THREE.Group();
+      root.position.set(x, 3.34, z);
+      const swing = new THREE.Group();
+      root.add(swing);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.62, 4), cordMat);
+      cord.position.y = -0.31;
+      swing.add(cord);
+      const profile = [[0.05, 0], [0.09, -0.05], [0.12, -0.12], [0.14, -0.21], [0.132, -0.24]];
+      const body = new THREE.Mesh(
+        new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 18),
+        M.brass,
+      );
+      body.position.y = -0.62;
+      body.castShadow = true;
+      swing.add(body);
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.009, 5, 18), M.gold);
+      lip.rotation.x = Math.PI / 2;
+      lip.position.y = -0.86;
+      swing.add(lip);
+      const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), M.bronze);
+      clapper.position.y = -0.83;
+      swing.add(clapper);
+      const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18, 6), M.hibiscus);
+      tassel.position.y = -0.99;
+      tassel.rotation.x = Math.PI;
+      swing.add(tassel);
+      scene.add(root);
+      devices.hallBells.push({ root, swing, body, sway: 0, swayVel: 0 });
+    }
+  }
+  world.ringHallBells = () => {
+    devices.hallBells.forEach((b, i) => { b.swayVel += 2.6 - i * 0.4; });
+  };
+
+  /* ---- incense: brass burners on stone consoles, one either side of the
+     hall and one in the forecourt. Each smokes on its own, so two visitors
+     can light incense at the same time in different corners. ---- */
+  function buildIncense(id, x, z, floorY) {
+    const consoleMesh = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.9, 0.52), M.carved);
+    consoleMesh.position.set(x, floorY + 0.45, z);
+    consoleMesh.castShadow = true;
+    consoleMesh.receiveShadow = true;
+    scene.add(consoleMesh);
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.64), M.carvedDeep);
+    shelf.position.set(x, floorY + 0.9, z);
+    scene.add(shelf);
+    circle(x, z, 0.42, floorY + 1.1);
+    const burner = lathe([[0.15, 0], [0.18, 0.05], [0.12, 0.14], [0.05, 0.2]], 12, M.brass, { x, y: floorY + 0.94, z });
+    scene.add(burner);
+    const ash = new THREE.Mesh(new THREE.CircleGeometry(0.14, 14), std({ color: 0x6e6660, roughness: 1 }));
+    ash.rotation.x = -Math.PI / 2;
+    ash.position.set(x, floorY + 1.1, z);
+    scene.add(ash);
+    const sticks = [];
+    for (let i = 0; i < 3; i += 1) {
+      const a = (i / 3) * Math.PI * 2 + 0.4;
+      const sx = x + Math.cos(a) * 0.045;
+      const sz = z + Math.sin(a) * 0.045;
+      const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.006, 0.007, 0.3, 5),
+        std({ color: 0x6b4a34, roughness: 0.95 }),
+      );
+      stick.position.set(sx, floorY + 1.25, sz);
+      scene.add(stick);
+      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0 }));
+      ember.position.set(sx, floorY + 1.4, sz);
+      scene.add(ember);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xff9a4a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      halo.position.copy(ember.position);
+      halo.scale.setScalar(0.28);
+      scene.add(halo);
+      sticks.push({ ember, halo, seed: i * 1.7 });
+    }
+    const smoke = [];
+    for (let i = 0; i < 9; i += 1) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.dust, color: 0xd8c8b8, transparent: true, opacity: 0, depthWrite: false }));
+      s.position.set(x, floorY + 1.4, z);
+      s.scale.setScalar(0.25);
+      scene.add(s);
+      smoke.push(s);
+    }
+    const state = { level: 0, sticks, smoke, x, z, y: floorY + 1.4 };
+    devices.incense[id] = state;
+    return state;
+  }
+  buildIncense('incenseW', -5.42, 4.9, 0.42);
+  buildIncense('incenseE', 5.42, 4.9, 0.42);
+  buildIncense('incenseCourt', -3.0, -5.2, 0);
+
+  /* ---- brass offering bowls on low stone tables either side of the sanctum ---- */
+  function buildOfferTable(id, x, z) {
+    const FLOOR = 0.42;
+    const table = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.52, 0.66), M.carved);
+    table.position.set(x, FLOOR + 0.26, z);
+    table.castShadow = true;
+    table.receiveShadow = true;
+    scene.add(table);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.07, 0.74), M.carvedDeep);
+    top.position.set(x, FLOOR + 0.55, z);
+    scene.add(top);
+    const bowl = lathe([[0.26, 0], [0.28, 0.06], [0.2, 0.14], [0.1, 0.18]], 16, M.brass, { x, y: FLOOR + 0.58, z });
+    scene.add(bowl);
+    for (const [dx, dz] of [[-0.3, -0.22], [0.3, -0.22], [-0.3, 0.22], [0.3, 0.22]]) {
+      const rosette = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 5, 12), M.carvedDeep);
+      rosette.rotation.x = Math.PI / 2;
+      rosette.position.set(x + dx, FLOOR + 0.56, z + dz);
+      scene.add(rosette);
+    }
+    const pile = new THREE.Group();
+    pile.position.set(x, FLOOR + 0.74, z);
+    pile.visible = false;
+    scene.add(pile);
+    devices.piles[id] = pile;
+    circle(x, z, 0.42, FLOOR + 0.7);
+  }
+  buildOfferTable('offerW', -4.85, 6.7);
+  buildOfferTable('offerE', 4.85, 6.7);
+
   /* ---- clay lamps: a basket by the pool and a diya that drifts away ---- */
   {
     const bx = 7.3, bz = 5.62;
@@ -2503,12 +3000,8 @@ export function buildWorld(scene, T, renderer) {
     return state;
   };
 
-  /* ---- marigolds for the shrine: a pile that grows ring by ring ---- */
-  const altarPile = new THREE.Group();
-  altarPile.position.set(0.1, 1.22, 7.5);
-  scene.add(altarPile);
-  devices.altarPile = altarPile;
-  world.offerToAltar = (level = 1) => {
+  /* ---- marigolds for the shrine: piles that grow ring by ring ---- */
+  function growPile(group, level) {
     const ring = new THREE.Group();
     const n = 9;
     const radius = 0.1 + level * 0.09;
@@ -2532,10 +3025,26 @@ export function buildWorld(scene, T, renderer) {
       petals.rotation.y = a;
       ring.add(petals);
     }
-    altarPile.add(ring);
-    devices.offers = level;
+    group.add(ring);
+    return ring;
+  }
+  const altarPile = new THREE.Group();
+  altarPile.position.set(0, 0.42 + 0.82, 8.95);
+  scene.add(altarPile);
+  devices.piles.altar = altarPile;
+  world.offerAt = (id = 'altar', level = 1, at = null) => {
+    const pile = devices.piles[id];
+    if (!pile) return null;
+    pile.visible = true;
+    const ring = growPile(pile, level);
+    if (id === 'altar') {
+      devices.altarPile = altarPile;
+      devices.offers = level;
+    }
+    if (at) world.petalBurst(at.x, at.y, at.z, 14 + level * 3);
     return ring;
   };
+  world.offerToAltar = (level = 1) => world.offerAt('altar', level, { x: 0, y: 1.3, z: 8.95 });
 
   /* ---- a petal burst: papery marigold petals that flutter and settle ---- */
   function petalBurst(x, y, z, count = 26) {
@@ -2587,27 +3096,8 @@ export function buildWorld(scene, T, renderer) {
   }
   world.petalBurst = petalBurst;
 
-  /* ---- a meditation mat before the sanctum ---- */
-  {
-    const mx = -2.35, mz = 5.45;
-    const mat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.44, 0.07, 20),
-      std({ map: repeat(T.fabric, 3, 3), color: 0xc98a4e, roughness: 0.96 }),
-    );
-    mat.position.set(mx, 0.42 + 0.035, mz);
-    mat.castShadow = true;
-    mat.receiveShadow = true;
-    scene.add(mat);
-    const edge = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.022, 6, 24), std({ color: 0xe0b26a, roughness: 0.7 }));
-    edge.rotation.x = Math.PI / 2;
-    edge.position.set(mx, 0.456, mz);
-    scene.add(edge);
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), std({ color: 0xe0b26a, roughness: 0.7 }));
-    knot.position.set(mx + 0.42, 0.47, mz);
-    scene.add(knot);
-  }
-
-  /* ---- seats: a stone drum on the hill terrace, a bench above the pool ---- */
+  /* ---- seats: a stone drum on the hill terrace, benches above and below the
+     pool, a bench in each covered side walk and a stone seat in the garden ---- */
   {
     const sx = -5.2, sz = 16.35, TOP = 1.25;
     const drum = lathe(
@@ -2657,6 +3147,79 @@ export function buildWorld(scene, T, renderer) {
     }
     rect(bx - 1.05, bx + 1.05, bz - 0.31, bz + 0.31, 0.55);
   }
+  {
+    // a second backless bench on the open ground south of the pool, facing north
+    // across the water
+    const bx = 13.8, bz = -1.3;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.62), M.carved);
+    seat.position.set(bx, 0.46, bz);
+    seat.castShadow = true;
+    seat.receiveShadow = true;
+    scene.add(seat);
+    for (const sx of [-0.82, 0.82]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.46, 0.5), M.stoneWarm);
+      leg.position.set(bx + sx, 0.23, bz);
+      leg.castShadow = true;
+      scene.add(leg);
+    }
+    for (const sx of [-0.6, 0, 0.6]) {
+      const rosette = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.016, 5, 12), M.carvedDeep);
+      rosette.position.set(bx + sx, 0.39, bz + 0.31);
+      scene.add(rosette);
+    }
+    rect(bx - 1.05, bx + 1.05, bz - 0.31, bz + 0.31, 0.55);
+  }
+  {
+    // a bench in each covered side walk, against the outer parapet
+    for (const sx of [-1, 1]) {
+      const bx = sx * 8.15, bz = -6.2;
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 1.9), M.carved);
+      seat.position.set(bx, 0.46, bz);
+      seat.castShadow = true;
+      seat.receiveShadow = true;
+      scene.add(seat);
+      for (const dz of [-0.74, 0.74]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.46, 0.26), M.stoneWarm);
+        leg.position.set(bx, 0.23, bz + dz);
+        leg.castShadow = true;
+        scene.add(leg);
+      }
+      for (const dz of [-0.55, 0, 0.55]) {
+        const rosette = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.016, 5, 12), M.carvedDeep);
+        rosette.position.set(bx + sx * 0.31, 0.39, bz + dz);
+        rosette.rotation.y = Math.PI / 2;
+        scene.add(rosette);
+      }
+      rect(bx - 0.31, bx + 0.31, bz - 0.95, bz + 0.95, 0.55);
+    }
+  }
+  {
+    // a stone drum between the flower beds, looking back at the bell pavilion
+    const sx = -11.2, sz = 6.05;
+    const drum = lathe(
+      [[0.46, 0], [0.5, 0.05], [0.42, 0.12], [0.4, 0.32], [0.46, 0.4], [0.48, 0.44]],
+      18,
+      M.carved,
+      { x: sx, y: 0, z: sz },
+    );
+    drum.castShadow = true;
+    drum.receiveShadow = true;
+    scene.add(drum);
+    const cushion = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.4, 0.42, 0.1, 18),
+      std({ map: repeat(T.fabric, 2, 2), color: 0xb8643c, roughness: 0.95 }),
+    );
+    cushion.position.set(sx, 0.49, sz);
+    cushion.castShadow = true;
+    scene.add(cushion);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), M.brass);
+      stud.position.set(sx + Math.cos(a) * 0.43, 0.19, sz + Math.sin(a) * 0.43);
+      scene.add(stud);
+    }
+    circle(sx, sz, 0.46, 0.6);
+  }
 
   /* ---- the wish line under the garden banyan ---- */
   {
@@ -2682,6 +3245,7 @@ export function buildWorld(scene, T, renderer) {
     const cord = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.014, 5, false), std({ color: 0xc2a373, roughness: 0.95 }));
     garden.add(cord);
     devices.wishCurve = curve;
+    devices.ribbonLines.garden = { curve, group: garden, slots: 0, ry: 0 };
     // small brass bells at either end, so the line answers when ribbons go on
     for (const px of [-15.85, -13.75]) {
       const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), M.brass);
@@ -2689,23 +3253,48 @@ export function buildWorld(scene, T, renderer) {
       garden.add(b);
     }
   }
-  world.tieRibbon = () => {
-    const n = devices.ribbonSlots;
-    if (n >= 12) return null;
-    devices.ribbonSlots = n + 1;
+  /* ---- a second wish line strung between two pillars of the east walk ---- */
+  {
+    const x = 8.12;
+    const pts = [];
+    for (let i = 0; i <= 12; i += 1) {
+      const t = i / 12;
+      pts.push(new THREE.Vector3(x, 2.42 - Math.sin(t * Math.PI) * 0.14, -7.5 + t * 2.6));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const cord = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.014, 5, false), std({ color: 0xc2a373, roughness: 0.95 }));
+    scene.add(cord);
+    for (const pz of [-7.51, -4.89]) {
+      const hook = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.014, 5, 10), M.brass);
+      hook.position.set(x, 2.46, pz);
+      scene.add(hook);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), M.brass);
+      knob.position.set(x, 2.4, pz);
+      scene.add(knob);
+    }
+    devices.ribbonLines.walk = { curve, group: scene, slots: 0, ry: Math.PI / 2 };
+  }
+  world.tieRibbon = (line = 'garden') => {
+    const L = devices.ribbonLines[line] || devices.ribbonLines.garden;
+    if (!L || L.slots >= 12) return null;
+    const n = L.slots;
+    L.slots += 1;
+    if (line === 'garden') devices.ribbonSlots = L.slots;
     const t = 0.12 + (n % 11) / 11 * 0.76;
-    const p = devices.wishCurve.getPoint(t);
+    const p = L.curve.getPoint(t);
     const colors = [0xd8542e, 0xe0a02a, 0xf2e2c2, 0xb5462f, 0x67a06a, 0xd06f9a];
     const mat = new THREE.MeshStandardMaterial({
       color: colors[n % colors.length], roughness: 0.86, side: THREE.DoubleSide,
     });
     const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.42, 1, 4), mat);
-    ribbon.position.set(p.x, p.y - 0.21, p.z + 0.01);
+    ribbon.position.set(p.x + (L.ry ? 0.012 : 0), p.y - 0.21, p.z + (L.ry ? 0 : 0.012));
+    ribbon.rotation.y = L.ry;
     ribbon.castShadow = false;
-    garden.add(ribbon);
+    L.group.add(ribbon);
     const tag = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.012), std({ color: 0xe8d6b4, roughness: 0.85 }));
-    tag.position.set(p.x, p.y - 0.44, p.z + 0.02);
-    garden.add(tag);
+    tag.position.set(p.x + (L.ry ? 0.02 : 0), p.y - 0.44, p.z + (L.ry ? 0 : 0.02));
+    tag.rotation.y = L.ry;
+    L.group.add(tag);
     const state = { mesh: ribbon, tag, phase: Math.random() * 6.28, t };
     devices.ribbons.push(state);
     return state;
@@ -2713,35 +3302,116 @@ export function buildWorld(scene, T, renderer) {
 
   /* -------------------------------- stations ------------------------------- */
 
-  world.stations = {
-    bell: { stand: { x: -12.4, z: 1.05 }, look: { x: -12.4, z: 1.9, y: 1.15 }, reach: { x: -12.4, y: 1.05, z: 0.75 }, radius: 2.1 },
-    flowers: { stand: { x: -10.2, z: 3.25 }, look: { x: -10.2, z: 4.4, y: 0.9 }, radius: 1.7 },
-    lamp: { stand: { x: 0, z: 5.35 }, look: { x: 0, z: 6.5, y: 0.95 }, radius: 1.9 },
-    water: { stand: { x: 7.7, z: 3.0 }, look: { x: 10.4, z: 3.0, y: 0.15 }, radius: 2.2 },
-    bench: { stand: { x: -3.55, z: -10.6 }, look: { x: -5.1, z: -10.6, y: 0.6 }, radius: 1.5, seat: { x: -5.1, z: -10.6, y: 0.54, rotY: Math.PI / 2, yaw: Math.PI / 2, camYaw: Math.PI / 2 - 2.1 } },
-    terrace: { stand: { x: 0, z: 18.2 }, look: { x: 0, z: 26, y: 2.0 }, radius: 2.0 },
-    terraceSit: { stand: { x: 0, z: 18.3 }, look: { x: 0, z: 22, y: 1.6 }, radius: 1.3, seat: { x: 0, z: 19.0, y: 1.25 + 0.54, rotY: 0, yaw: 0 } },
+  // One entry per thing a visitor can walk up to. `action` names what happens,
+  // and several stations can share an action: six meditation mats, four lamp
+  // stands, three burners, three places to touch the pond. The app picks the
+  // nearest station to the visitor, so every corner of the grounds has its own
+  // spot to sit, light, offer or ring — two visitors at once never have to wait
+  // for the same object.
 
-    // --- the new rituals ---
-    eave: { stand: { x: 2.95, z: -5.6 }, look: { x: 2.95, z: -4.7, y: 2.0 }, radius: 1.8 },
-    altar: { stand: { x: 1.7, z: 5.5 }, look: { x: 0.1, z: 7.5, y: 1.35 }, radius: 1.7 },
-    incense: { stand: { x: -3.8, z: 2.45 }, look: { x: -4.35, z: 2.4, y: 1.1 }, radius: 1.5 },
-    diya: { stand: { x: 7.55, z: 5.55 }, look: { x: 10.6, z: 4.5, y: 0.2 }, radius: 1.9 },
-    mat: {
-      stand: { x: -2.35, z: 4.55 }, look: { x: 0, z: 8.6, y: 1.2 }, radius: 1.6,
-      seat: { x: -2.35, z: 5.45, y: 0.68, yaw: 0, style: 'floor' },
+  world.stations = {
+    /* ---- courtyard ---- */
+    bell: {
+      action: 'bell',
+      stand: { x: -12.4, z: 1.05 }, look: { x: -12.4, z: 1.9, y: 1.15 },
+      reach: { x: -12.4, y: 1.05, z: 0.75 }, radius: 2.1,
     },
+    eave: { action: 'eave', stand: { x: 2.95, z: -5.6 }, look: { x: 2.95, z: -4.7, y: 2.0 }, radius: 1.8 },
+    bellHall: { action: 'bellHall', stand: { x: 0, z: 1.55 }, look: { x: 0, z: 0.4, y: 2.6 }, radius: 1.9 },
+    incenseCourt: { action: 'incense', stand: { x: -3.0, z: -4.25 }, look: { x: -3.0, z: -5.2, y: 1.05 }, radius: 1.6 },
+    benchW: {
+      action: 'sit', label: 'Sit on the bench',
+      stand: { x: -3.55, z: -10.6 }, look: { x: -5.1, z: -10.6, y: 0.6 }, radius: 1.5,
+      seat: { x: -5.1, z: -10.6, y: 0.54, rotY: Math.PI / 2, yaw: Math.PI / 2, camYaw: Math.PI / 2 - 2.1, spot: 'bench' },
+    },
+    benchE: {
+      action: 'sit', label: 'Sit on the bench',
+      stand: { x: 3.55, z: -10.6 }, look: { x: 5.1, z: -10.6, y: 0.6 }, radius: 1.5,
+      seat: { x: 5.1, z: -10.6, y: 0.54, rotY: -Math.PI / 2, yaw: -Math.PI / 2, camYaw: -(Math.PI / 2 - 2.1), spot: 'bench' },
+    },
+    walkseatW: {
+      action: 'sit', label: 'Sit in the side walk',
+      stand: { x: -7.05, z: -6.2 }, look: { x: -8.15, z: -6.2, y: 0.6 }, radius: 1.5,
+      seat: { x: -8.15, z: -6.2, y: 0.54, yaw: Math.PI / 2, camYaw: Math.PI / 2 + 0.5, spot: 'bench' },
+    },
+    walkseatE: {
+      action: 'sit', label: 'Sit in the side walk',
+      stand: { x: 7.05, z: -6.2 }, look: { x: 8.15, z: -6.2, y: 0.6 }, radius: 1.5,
+      seat: { x: 8.15, z: -6.2, y: 0.54, yaw: -Math.PI / 2, camYaw: -Math.PI / 2 - 0.5, spot: 'bench' },
+    },
+
+    /* ---- flower garden ---- */
+    flowers: { action: 'flowers', stand: { x: -10.2, z: 3.25 }, look: { x: -10.2, z: 4.4, y: 0.9 }, radius: 1.7 },
+    wish: { action: 'ribbon', line: 'garden', stand: { x: -14.8, z: 4.75 }, look: { x: -14.8, z: 4.0, y: 1.6 }, radius: 1.7 },
+    gardenSeat: {
+      action: 'sit', label: 'Sit among the flowers',
+      stand: { x: -11.2, z: 7.1 }, look: { x: -11.2, z: 6.05, y: 0.6 }, radius: 1.5,
+      seat: { x: -11.2, z: 6.05, y: 0.53, yaw: Math.PI, camYaw: Math.PI, spot: 'bench' },
+    },
+
+    /* ---- the prayer walk ---- */
+    wishWalk: { action: 'ribbon', line: 'walk', stand: { x: 7.35, z: -6.2 }, look: { x: 8.12, z: -6.2, y: 2.2 }, radius: 1.6 },
+
+    /* ---- lamp hall: the shrine ---- */
+    altar: { action: 'altar', stand: { x: 1.55, z: 7.15 }, look: { x: 0.2, z: 8.9, y: 1.2 }, radius: 1.8 },
+    lamp: { action: 'lamp', id: 'lamp', stand: { x: -1.55, z: 7.15 }, look: { x: 0, z: 9.7, y: 1.4 }, radius: 1.8 },
+
+    /* ---- lamp hall: lamps, incense and offerings, two of each ---- */
+    lampGateW: { action: 'lamp', id: 'lampGateW', stand: { x: -1.95, z: 2.05 }, look: { x: -1.95, z: 1.15, y: 1.1 }, radius: 1.4 },
+    lampGateE: { action: 'lamp', id: 'lampGateE', stand: { x: 1.95, z: 2.05 }, look: { x: 1.95, z: 1.15, y: 1.1 }, radius: 1.4 },
+    lampWallW: { action: 'lamp', id: 'lampWallW', stand: { x: -4.35, z: 3.0 }, look: { x: -5.2, z: 3.0, y: 1.4 }, radius: 1.5 },
+    lampWallE: { action: 'lamp', id: 'lampWallE', stand: { x: 4.35, z: 3.0 }, look: { x: 5.2, z: 3.0, y: 1.4 }, radius: 1.5 },
+    incenseW: { action: 'incense', id: 'incenseW', stand: { x: -4.4, z: 4.9 }, look: { x: -5.42, z: 4.9, y: 1.15 }, radius: 1.4 },
+    incenseE: { action: 'incense', id: 'incenseE', stand: { x: 4.4, z: 4.9 }, look: { x: 5.42, z: 4.9, y: 1.15 }, radius: 1.4 },
+    offerW: { action: 'offer', id: 'offerW', stand: { x: -3.95, z: 6.7 }, look: { x: -4.85, z: 6.7, y: 0.95 }, radius: 1.4 },
+    offerE: { action: 'offer', id: 'offerE', stand: { x: 3.95, z: 6.7 }, look: { x: 4.85, z: 6.7, y: 0.95 }, radius: 1.4 },
+
+    /* ---- lotus pool: water, lamps and seats all round it ---- */
+    water: { action: 'water', stand: { x: 7.7, z: 3.0 }, look: { x: 10.4, z: 3.0, y: 0.15 }, radius: 2.2, splash: { x: 8.9, z: 3.0 } },
+    waterN: { action: 'water', stand: { x: 12.2, z: 7.3 }, look: { x: 12.2, z: 6.4, y: 0.2 }, radius: 1.8, splash: { x: 12.2, z: 6.75 } },
+    waterS: { action: 'water', stand: { x: 12.4, z: -1.75 }, look: { x: 12.4, z: -0.5, y: 0.2 }, radius: 1.8, splash: { x: 12.4, z: -0.4 } },
+    diya: { action: 'diya', stand: { x: 7.65, z: 4.6 }, look: { x: 10.6, z: 4.5, y: 0.2 }, radius: 1.9, float: { x: 9.3, z: 3.2 } },
+    diyaN: { action: 'diya', stand: { x: 10.3, z: 7.45 }, look: { x: 11.6, z: 6.0, y: 0.2 }, radius: 1.7, float: { x: 11.6, z: 6.0 } },
+    diyaS: { action: 'diya', stand: { x: 12.4, z: -1.75 }, look: { x: 12.4, z: -0.3, y: 0.2 }, radius: 1.7, float: { x: 12.4, z: -0.3 } },
     pondbench: {
+      action: 'sit', label: 'Sit by the pool',
       stand: { x: 9.4, z: 7.4 }, look: { x: 12.6, z: 3.0, y: 0.25 }, radius: 1.7,
-      seat: { x: 9.4, z: 8.4, y: 0.54, yaw: Math.PI },
+      seat: { x: 9.4, z: 8.4, y: 0.54, yaw: Math.PI, camYaw: Math.PI, spot: 'pondbench' },
     },
+    pondbenchS: {
+      action: 'sit', label: 'Sit by the pool',
+      stand: { x: 13.8, z: -2.25 }, look: { x: 13.8, z: -1.3, y: 0.6 }, radius: 1.6,
+      seat: { x: 13.8, z: -1.3, y: 0.54, yaw: 0, camYaw: 0, spot: 'pondbench' },
+    },
+
+    /* ---- hill terrace ---- */
+    terrace: { action: 'terrace', stand: { x: 0, z: 18.2 }, look: { x: 0, z: 26, y: 2.0 }, radius: 2.0 },
     hillseat: {
+      action: 'sit', label: 'Sit on the hill seat',
       stand: { x: -5.2, z: 15.45 }, look: { x: -5.2, z: 23, y: 2.7 }, radius: 1.8,
-      seat: { x: -5.2, z: 16.35, y: 1.86, yaw: 0, style: 'bench' },
+      seat: { x: -5.2, z: 16.35, y: 1.86, yaw: 0, style: 'bench', spot: 'hillseat' },
     },
-    wish: { stand: { x: -14.8, z: 4.75 }, look: { x: -14.8, z: 4.0, y: 1.6 }, radius: 1.7 },
-    wave: { stand: { x: 2.4, z: 18.5 }, look: { x: 2.4, z: 30, y: 3.2 }, radius: 1.9 },
+    seatTerr: {
+      action: 'sit', label: 'Sit on the terrace bench',
+      stand: { x: 1.8, z: 19.0 }, look: { x: 0, z: 19.0, y: 0.9 }, radius: 1.5,
+      seat: { x: 0, z: 19.0, y: 1.79, yaw: 0, camYaw: 0, spot: 'bench' },
+    },
+    wave: { action: 'wave', stand: { x: 2.4, z: 18.5 }, look: { x: 2.4, z: 30, y: 3.2 }, radius: 1.9 },
   };
+
+  // six mats, three down each side of the runner
+  hall.mats.forEach((m, i) => {
+    const side = m.x < 0 ? -1 : 1;
+    world.stations[`mat${i + 1}`] = {
+      action: 'sit', label: 'Sit & meditate',
+      stand: { x: side * 1.85, z: m.z },
+      look: { x: 0, z: 9.2, y: 1.2 },
+      radius: 1.5,
+      seat: { x: m.x, z: m.z, y: 0.62, yaw: 0, camYaw: 0, dist: 4.6, style: 'floor', spot: 'mat' },
+    };
+  });
+  // every station knows its own key, so the actions can carry per-object state
+  for (const key of Object.keys(world.stations)) world.stations[key].id = key;
 
   /* ------------------------------ animations ------------------------------- */
 
@@ -2754,10 +3424,37 @@ export function buildWorld(scene, T, renderer) {
     bellSwingVel += 1.35;
   };
   world.setOffering = (on) => { world.offering.visible = !!on; };
-  world.lightLamp = () => { lampLit = 1; };
+
+  // Every lamp, burner and offering bowl has its own state, so two visitors can
+  // light two different lamps at the same moment and both stay lit.
+  world.setLamp = (id, on) => {
+    const c = hall.lampClusters[id];
+    if (c) c.target = on ? 1 : 0;
+    if (id === 'lamp') {
+      lampLit = on ? 1 : 0;
+      diyaLit = on ? 1 : 0;
+    }
+    return !!c || id === 'lamp';
+  };
+  world.isLampLit = (id) => {
+    if (id === 'lamp') return lampLit > 0.5;
+    const c = hall.lampClusters[id];
+    return !!c && c.level > 0.5;
+  };
+  world.setIncense = (id, on) => {
+    const b = devices.incense[id];
+    if (b) b.target = on ? 1 : 0;
+    return !!b;
+  };
+  world.isIncenseLit = (id) => {
+    const b = devices.incense[id];
+    return !!b && b.level > 0.5;
+  };
+  // kept for older callers
+  world.lightLamp = () => world.setLamp('lamp', true);
   world.lightDiyas = () => { diyaLit = 1; };
   world.isLit = () => lampLit > 0.5;
-  world.lightIncense = () => { devices.incense = 1; };
+  world.lightIncense = () => Object.keys(devices.incense).forEach((id) => world.setIncense(id, true));
 
   world.update = (dt, t, camera) => {
     world.time = t;
@@ -2795,6 +3492,52 @@ export function buildWorld(scene, T, renderer) {
       b.sway += b.swayVel * dt;
       b.swing.rotation.z = b.sway * 0.26;
       b.swing.rotation.x = b.sway * 0.08;
+    });
+    // the pair of bells just inside the hall door
+    devices.hallBells.forEach((b) => {
+      b.swayVel += (-b.sway * 10 - b.swayVel * 1.4) * dt;
+      b.sway += b.swayVel * dt;
+      b.swing.rotation.z = b.sway * 0.3;
+      b.swing.rotation.x = b.sway * 0.09;
+    });
+    // every lamp the visitor has lit, easing on flame by flame
+    Object.values(hall.lampClusters).forEach((c) => {
+      c.level += ((c.target || 0) - c.level) * Math.min(1, dt * 2.6);
+      c.flames.forEach((f, i) => {
+        const on = Math.min(1, Math.max(0, c.level * 1.6 - i * 0.22));
+        f.mesh.material.opacity = on * 0.95;
+        f.mesh.scale.y = 0.7 + on * (0.5 + flick * 0.3);
+        f.glow.material.opacity = on * 0.8;
+        f.glow.scale.setScalar(0.5 + on * (0.45 + flick * 0.2));
+      });
+      c.halo.material.opacity = c.level * (0.24 + flick * 0.08);
+      c.halo.scale.setScalar(2.2 + c.level * (0.9 + flick * 0.25));
+    });
+    // the candle niches along the side walls
+    hall.niches.forEach((n, i) => {
+      const f = 0.82 + 0.18 * Math.sin(t * 7.3 + i * 1.9) * Math.sin(t * 2.7 + i);
+      n.flame.scale.y = 0.75 + f * 0.4;
+      n.glow.material.opacity = 0.42 + f * 0.25;
+      n.glow.scale.setScalar(0.6 + f * 0.2);
+    });
+    // incense: each burner lights, embers and smokes on its own
+    Object.values(devices.incense).forEach((b) => {
+      b.level += ((b.target || 0) - b.level) * Math.min(1, dt * 2.0);
+      const lit = b.level;
+      b.sticks.forEach((s) => {
+        s.ember.material.opacity += ((lit ? 0.95 : 0) - s.ember.material.opacity) * Math.min(1, dt * 2.2);
+        s.halo.material.opacity += ((lit ? 0.55 : 0) - s.halo.material.opacity) * Math.min(1, dt * 2.2);
+        const f = 0.85 + 0.15 * Math.sin(t * 5.5 + s.seed) * Math.sin(t * 2.1 + s.seed);
+        s.halo.scale.setScalar(0.26 * f);
+      });
+      b.smoke.forEach((s, i) => {
+        const p = ((t * 0.055 + i / b.smoke.length) % 1);
+        s.position.y = b.y + p * 2.0;
+        s.position.x = b.x + Math.sin(p * 4.4 + i) * (0.1 + p * 0.5) + p * 0.25;
+        s.position.z = b.z + Math.cos(p * 3.2 + i * 0.7) * (0.08 + p * 0.35);
+        s.scale.setScalar((0.16 + p * 0.62) * (0.6 + lit * 0.4));
+        s.material.opacity = lit * 0.15 * (1 - p) * Math.min(1, p * 5);
+      });
     });
     // clay lamps drifting on the lotus pool
     devices.diyas.forEach((d, i) => {
