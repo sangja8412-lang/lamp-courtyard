@@ -433,7 +433,7 @@ function stepJourney(dt) {
 function moveBy(dt) {
   const wish = new THREE.Vector3();
   const forward = new THREE.Vector3(Math.sin(S.camYaw), 0, Math.cos(S.camYaw));
-  const right = new THREE.Vector3(Math.cos(S.camYaw), 0, -Math.sin(S.camYaw));
+  const right = new THREE.Vector3(-Math.cos(S.camYaw), 0, Math.sin(S.camYaw));
   if (joy.mag > 0.08) {
     wish.addScaledVector(forward, -joy.y).addScaledVector(right, joy.x);
     if (wish.lengthSq() > 1) wish.normalize();
