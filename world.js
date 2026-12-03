@@ -349,7 +349,7 @@ export function buildWorld(scene, T, renderer) {
   {
     const valley = new THREE.Mesh(new THREE.PlaneGeometry(320, 160), new THREE.MeshBasicMaterial({ color: 0x262738, fog: true }));
     valley.rotation.x = -Math.PI / 2;
-    valley.position.set(0, -0.35, 92);
+    valley.position.set(0, 0.01, 102);
     valley.receiveShadow = false;
     scene.add(valley);
     const haze = new THREE.Mesh(new THREE.PlaneGeometry(320, 16), new THREE.MeshBasicMaterial({ color: 0x9c7a92, transparent: true, opacity: 0.12, depthWrite: false, fog: false }));
