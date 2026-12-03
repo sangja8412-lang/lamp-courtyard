@@ -1761,8 +1761,9 @@ export function buildWorld(scene, T, renderer) {
     }
     pond.add(instanced(new THREE.CylinderGeometry(0.014, 0.022, 1, 4), std({ color: 0x6f7a4a, roughness: 0.95 }), reedItems, { cast: false }));
 
-    // keep the character out of the water (but leave the west landing open)
-    rect(cx - rx + 0.15, cx + rx + 1, cz - rz - 0.4, cz + rz + 0.4);
+    // keep the character out of the water (the west opening stays walkable up
+    // to the tank wall, so she can stop at the rim instead of stepping into it)
+    rect(cx - rx - 0.45, cx + rx + 1, cz - rz - 0.4, cz + rz + 0.4);
     circle(cx, cz, 0.1);
 
     // a couple of flat rocks with moss at the south shore
