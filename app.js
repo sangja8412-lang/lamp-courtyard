@@ -300,11 +300,11 @@ function applyPose(dt) {
     } else if (id === 'water') {
       const kneel = Math.min(1, t / 0.5) * (t < 1.4 ? 1 : Math.max(0, 1 - (t - 1.4) / 0.6));
       target.crouch += kneel * 1.02;
-      target.armR -= kneel * 1.38;      // 손을 물 쪽으로 더 뻗어 난간 위로 넘긴다
-      target.armRz = 0.06 + kneel * 0.05;
-      target.elbowR += kneel * 0.1;
-      target.spineX += kneel * 0.4;
-      target.headX += kneel * 0.24;
+      target.armR -= kneel * 1.44;      // 손을 물 쪽으로 더 뻗어 난간 위로 넘긴다
+      target.armRz = 0.06 + kneel * 0.02;
+      target.elbowR += kneel * 0.06;
+      target.spineX -= kneel * 0.42;    // 물을 향해 상체를 숙인다
+      target.headX -= kneel * 0.16;
     } else if (id === 'sit') {
       target.sit = Math.min(1, t / 0.7);
     } else if (id === 'stand') {

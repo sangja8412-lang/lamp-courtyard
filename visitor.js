@@ -274,8 +274,14 @@ export function createVisitor(T, seedOrOptions = {}) {
       }
       return profile[profile.length - 1][0];
     };
-    // 천은 몸통 위에 겹쳐 입은 요크(어깨 망토) 바깥을 따라간다.
-    const bodyRadius = (y) => Math.max(profileRadius(bodiceProfile, y), profileRadius(yokeProfile, y));
+    // 천은 몸통 위에 겹쳐 입은 요크(어깨 망토) 바깥을 따라가되, 두 옷이
+    // 만나는 높이에서 반지름이 꿈틀하지 않도록 부드럽게 잇는다(주름 방지).
+    const bodyRadius = (y) => {
+      const base = profileRadius(bodiceProfile, y);
+      const k = Math.min(1, Math.max(0, (y - 0.163) / 0.03));
+      const s = k * k * (3 - 2 * k);
+      return base + (profileRadius(yokeProfile, Math.max(y, 0.178)) - base) * s;
+    };
     const clothMat = mats.accent.clone();
     clothMat.side = THREE.DoubleSide;
     clothMat.roughness = 0.86;
@@ -284,9 +290,9 @@ export function createVisitor(T, seedOrOptions = {}) {
     const SU = 26;
     const SV = 6;
     const LIFT = 0.007;  // 몸통에서 띄우는 두께(옷이 겹친 두께)
-    const topAt = (u) => 0.228 - 0.032 * u * u;      // 목선 아래 가장자리
+    const topAt = (u) => 0.226 - 0.034 * u * u;      // 목선 아래 가장자리
     // 오른쪽 자락만 길게 늘어뜨려 천이 한쪽으로 흘러내린 모양을 만든다
-    const bottomAt = (u) => 0.112 + 0.058 * u * u - 0.085 * Math.pow(Math.max(0, u), 3);
+    const bottomAt = (u) => 0.118 + 0.056 * u * u - 0.078 * Math.pow(Math.max(0, u), 3);
 
     const pos = [];
     const uv = [];
@@ -297,7 +303,8 @@ export function createVisitor(T, seedOrOptions = {}) {
         const u = (i / SU) * 2 - 1;
         const a = u * AMAX;
         const y = bottomAt(u) + (topAt(u) - bottomAt(u)) * v;
-        const r = bodyRadius(y) + LIFT;
+        // 밑단은 천이 몸에서 살짝 떨어져 내려오는 두께를 준다
+        const r = bodyRadius(y) + LIFT + 0.008 * (1 - v) * (1 - v);
         pos.push(r * Math.sin(a), y, -r * Math.cos(a) * 0.94);
         uv.push(i / SU, v);
       }
