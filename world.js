@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js';
-import { repeat } from './textures.js';
+import * as THREE from './three.module.js?v=b19';
+import { repeat } from './textures.js?v=b19';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -131,8 +131,11 @@ export function buildWorld(scene, T, renderer) {
     beforeRender: () => {},
   };
 
-  const circle = (x, z, r) => world.colliders.circles.push({ x, z, r });
-  const rect = (minX, maxX, minZ, maxZ) => world.colliders.rects.push({ minX, maxX, minZ, maxZ });
+  // Colliders carry the height of the thing that blocks, so the camera can tell
+  // a knee-high balustrade from a full wall. `top` is the absolute world height
+  // the obstacle reaches; nav walking ignores it (as before), the camera reads it.
+  const circle = (x, z, r, top = 99) => world.colliders.circles.push({ x, z, r, top });
+  const rect = (minX, maxX, minZ, maxZ, top = 99) => world.colliders.rects.push({ minX, maxX, minZ, maxZ, top });
 
   /* ------------------------------ materials ------------------------------- */
 
@@ -457,7 +460,7 @@ export function buildWorld(scene, T, renderer) {
     g.rotation.y = rotY;
     courtyard.add(g);
     benches.push({ x, z, rotY });
-    rect(x - 1.1, x + 1.1, z - 0.45, z + 0.45);
+    rect(x - 1.1, x + 1.1, z - 0.45, z + 0.45, 1.05);
   }
   bench(-5.1, -10.6, -Math.PI / 2);
   bench(5.1, -10.6, Math.PI / 2);
@@ -493,7 +496,7 @@ export function buildWorld(scene, T, renderer) {
     courtyard.add(g);
     lanterns.push({ x, z, y: height + 0.02 });
     world.lamps.push({ x, y: height + 0.02, z, color: 0xffb266, size: 1.2 });
-    circle(x, z, 0.24);
+    circle(x, z, 0.24, height + 0.35);
     if (cluster > 1) { /* reserved */ }
     return g;
   }
@@ -525,7 +528,7 @@ export function buildWorld(scene, T, renderer) {
         }
         bands.push({ x, y: 0.62, z, sx: 1.06, sy: 1, sz: 1.06 });
         bands.push({ x, y: 2.3, z, sx: 1.04, sy: 1, sz: 1.04 });
-        circle(x, z, 0.42);
+        circle(x, z, 0.42, 3.4);
       }
       // continuous lintel + roof
       const beam = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.34, 15.0), M.carved);
@@ -547,7 +550,7 @@ export function buildWorld(scene, T, renderer) {
       wall.castShadow = true;
       wall.receiveShadow = true;
       courtyard.add(wall);
-      rect(sx * (COL_X + 1.9), sx * (COL_X + 2.2), -17.0, -1.1);
+      rect(sx * (COL_X + 1.9), sx * (COL_X + 2.2), -17.0, -1.1, 1.1);
       for (let i = 0; i < 5; i += 1) {
         const z = -15.0 + i * 3.1;
         const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 5), M.bronze);
@@ -593,7 +596,7 @@ export function buildWorld(scene, T, renderer) {
       crown.position.set(x, 1.0, z);
       crown.scale.y = 0.7;
       courtyard.add(crown);
-      circle(x, z, 0.6);
+      circle(x, z, 0.6, 1.1);
     }
     // a row of potted marigolds along the foot of the temple
     for (let i = 0; i < 8; i += 1) {
@@ -649,7 +652,7 @@ export function buildWorld(scene, T, renderer) {
       edge.castShadow = true;
       edge.receiveShadow = true;
       temple.add(edge);
-      rect(sx > 0 ? 2.2 : -6.5, sx > 0 ? 6.5 : -2.2, -1.25, -0.85);
+      rect(sx > 0 ? 2.2 : -6.5, sx > 0 ? 6.5 : -2.2, -1.25, -0.85, 0.62);
     }
 
     const WALL_X = 4.95;
@@ -663,7 +666,7 @@ export function buildWorld(scene, T, renderer) {
       wall.castShadow = true;
       wall.receiveShadow = true;
       temple.add(wall);
-      rect(sx * WALL_X - 0.24, sx * WALL_X + 0.24, HALL_FRONT, HALL_BACK);
+      rect(sx * WALL_X - 0.24, sx * WALL_X + 0.24, HALL_FRONT, HALL_BACK, 4.4);
       // pilasters + carved panel niches on the outside face
       let i = 0;
       for (let z = HALL_FRONT + 0.8; z < HALL_BACK - 0.4; z += 1.5) {
@@ -702,7 +705,7 @@ export function buildWorld(scene, T, renderer) {
     rear.castShadow = true;
     rear.receiveShadow = true;
     temple.add(rear);
-    rect(-5.2, 5.2, HALL_BACK - 0.2, HALL_BACK + 0.4);
+    rect(-5.2, 5.2, HALL_BACK - 0.2, HALL_BACK + 0.4, 4.6);
 
     // front facade: two heavy pillars, a carved lintel and a stepped pediment
     for (const sx of [-1, 1]) {
@@ -733,7 +736,7 @@ export function buildWorld(scene, T, renderer) {
       const abacus = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.16, 0.95), M.carved);
       abacus.position.set(x, P + 3.55, 0.05);
       temple.add(abacus);
-      circle(x, 0.05, 0.62);
+      circle(x, 0.05, 0.62, 4.2);
     }
     // lintel over the entry
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.62, 0.8), M.carved);
@@ -821,7 +824,7 @@ export function buildWorld(scene, T, renderer) {
       g.add(crown);
       g.position.set(sx * 1.9, P, -0.12);
       temple.add(g);
-      circle(sx * 1.9, -0.12, 0.3);
+      circle(sx * 1.9, -0.12, 0.3, 1.4);
     }
 
     // interior colonnade
@@ -851,7 +854,7 @@ export function buildWorld(scene, T, renderer) {
           bracket.rotation.x = -bz * 0.2;
           temple.add(bracket);
         }
-        circle(x, z, 0.3);
+        circle(x, z, 0.3, 3.7);
       }
     }
 
@@ -947,7 +950,7 @@ export function buildWorld(scene, T, renderer) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.1, 0.16), M.carved);
       rail.position.set(0, P + 0.55, 6.35);
       temple.add(rail);
-      rect(-3.8, 3.8, 6.2, 6.5);
+      rect(-3.8, 3.8, 6.2, 6.5, 1.15);
 
       // tiered brass lamp stand beside the sanctum
       const stand = new THREE.Group();
@@ -966,7 +969,7 @@ export function buildWorld(scene, T, renderer) {
       }
       stand.position.set(3.05, P + 0.62, 7.0);
       temple.add(stand);
-      circle(3.05, 7.0, 0.4);
+      circle(3.05, 7.0, 0.4, 2.7);
 
       // five diyas on the threshold of the sanctum
       const diyaSpots = [];
@@ -1008,25 +1011,68 @@ export function buildWorld(scene, T, renderer) {
         world.lamps.push({ x: lx, y: P + 2.55, z: lz, color: 0xffb066, size: 1 });
       }
 
-      // incense smoke rising from a small burner
+      // incense: a brass burner on a little stone console against the west wall.
+      // The sticks are unlit until the visitor lights them; then the smoke rises.
       {
-        const burner = lathe([[0.1, 0], [0.12, 0.04], [0.07, 0.12], [0.03, 0.16]], 10, M.brass, { x: -2.5, y: P + 0.62, z: 5.6 });
+        const IX = -4.32, IZ = 2.4;
+        const console = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.52), M.carved);
+        console.position.set(IX, P + 0.45, IZ);
+        console.castShadow = true;
+        console.receiveShadow = true;
+        temple.add(console);
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.62), M.carvedDeep);
+        shelf.position.set(IX, P + 0.9, IZ);
+        temple.add(shelf);
+        const burner = lathe([[0.15, 0], [0.18, 0.05], [0.12, 0.14], [0.05, 0.2]], 12, M.brass, { x: IX, y: P + 0.94, z: IZ });
         temple.add(burner);
+        const ash = new THREE.Mesh(new THREE.CircleGeometry(0.14, 14), std({ color: 0x6e6660, roughness: 1 }));
+        ash.rotation.x = -Math.PI / 2;
+        ash.position.set(IX, P + 1.1, IZ);
+        temple.add(ash);
+        const sticks = [];
+        for (let i = 0; i < 3; i += 1) {
+          const a = (i / 3) * Math.PI * 2 + 0.4;
+          const sx = IX + Math.cos(a) * 0.045;
+          const sz = IZ + Math.sin(a) * 0.045;
+          const stick = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.006, 0.007, 0.3, 5),
+            std({ color: 0x6b4a34, roughness: 0.95 }),
+          );
+          stick.position.set(sx, P + 1.25, sz);
+          temple.add(stick);
+          const ember = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0 }));
+          ember.position.set(sx, P + 1.4, sz);
+          temple.add(ember);
+          const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xff9a4a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+          halo.position.copy(ember.position);
+          halo.scale.setScalar(0.28);
+          temple.add(halo);
+          sticks.push({ ember, halo, seed: i * 1.7 });
+        }
         const smoke = [];
-        for (let i = 0; i < 5; i += 1) {
-          const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.dust, color: 0xc9b6a4, transparent: true, opacity: 0.1, depthWrite: false }));
-          s.position.set(-2.5, P + 0.85, 5.6);
-          s.scale.setScalar(0.3);
+        for (let i = 0; i < 9; i += 1) {
+          const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.dust, color: 0xd8c8b8, transparent: true, opacity: 0, depthWrite: false }));
+          s.position.set(IX, P + 1.4, IZ);
+          s.scale.setScalar(0.25);
           temple.add(s);
           smoke.push(s);
         }
+        world.incenseSticks = sticks;
         world.updates.push((dt, t) => {
+          const lit = devices.incense;
+          sticks.forEach((s) => {
+            s.ember.material.opacity += ((lit ? 0.95 : 0) - s.ember.material.opacity) * Math.min(1, dt * 2.2);
+            s.halo.material.opacity += ((lit ? 0.55 : 0) - s.halo.material.opacity) * Math.min(1, dt * 2.2);
+            const flick = 0.85 + 0.15 * Math.sin(t * 5.5 + s.seed) * Math.sin(t * 2.1 + s.seed);
+            s.halo.scale.setScalar(0.26 * flick);
+          });
           smoke.forEach((s, i) => {
-            const p = ((t * 0.06 + i * 0.2) % 1);
-            s.position.y = P + 0.8 + p * 1.7;
-            s.position.x = -2.5 + Math.sin(p * 5 + i) * 0.16 + p * 0.2;
-            s.scale.setScalar(0.22 + p * 0.55);
-            s.material.opacity = 0.16 * (1 - p) * Math.min(1, p * 6);
+            const p = ((t * 0.055 + i / smoke.length) % 1);
+            s.position.y = P + 1.4 + p * 2.0;
+            s.position.x = IX + Math.sin(p * 4.4 + i) * (0.1 + p * 0.5) + p * 0.25;
+            s.position.z = IZ + Math.cos(p * 3.2 + i * 0.7) * (0.08 + p * 0.35);
+            s.scale.setScalar((0.16 + p * 0.62) * (0.6 + lit * 0.4));
+            s.material.opacity = lit * 0.15 * (1 - p) * Math.min(1, p * 5);
           });
         });
       }
@@ -1235,7 +1281,7 @@ export function buildWorld(scene, T, renderer) {
         band.position.set(px, y, pz);
         garden.add(band);
       }
-      circle(px, pz, 0.3);
+      circle(px, pz, 0.3, 3.4);
     }
     // beams and a small hipped roof
     for (const dz of [-1.15, 1.15]) {
@@ -1343,7 +1389,7 @@ export function buildWorld(scene, T, renderer) {
     bellRig.rope = ropeGroup;
     world.bellRope = ropeGroup;
     bellRig.ropeRestY = 0;
-    circle(bx, bz + 0.3, 0.34);
+    circle(bx, bz + 0.3, 0.34, 2.9);
 
     // flower pedestal where the offering is laid
     const fx = -10.2, fz = 4.4;
@@ -1360,7 +1406,7 @@ export function buildWorld(scene, T, renderer) {
       rosette.position.set(fx + dx, 0.73, fz + dz);
       garden.add(rosette);
     }
-    rect(fx - 0.65, fx + 0.65, fz - 0.55, fz + 0.55);
+    rect(fx - 0.65, fx + 0.65, fz - 0.55, fz + 0.55, 1.0);
 
     // the offering flowers that appear when placed
     const offering = new THREE.Group();
@@ -1763,7 +1809,7 @@ export function buildWorld(scene, T, renderer) {
 
     // keep the character out of the water (the west opening stays walkable up
     // to the tank wall, so she can stop at the rim instead of stepping into it)
-    rect(cx - rx - 0.45, cx + rx + 1, cz - rz - 0.4, cz + rz + 0.4);
+    rect(cx - rx - 0.45, cx + rx + 1, cz - rz - 0.4, cz + rz + 0.4, 0.6);
     circle(cx, cz, 0.1);
 
     // a couple of flat rocks with moss at the south shore
@@ -1811,11 +1857,11 @@ export function buildWorld(scene, T, renderer) {
       cheek.position.set(sx * 2.85, 0.45, 13.1);
       cheek.castShadow = true;
       overlook.add(cheek);
-      rect(sx > 0 ? 2.55 : -3.15, sx > 0 ? 3.15 : -2.55, 12.0, 14.2);
+      rect(sx > 0 ? 2.55 : -3.15, sx > 0 ? 3.15 : -2.55, 12.0, 14.2, 1.0);
       // the front lip of the terrace either side of the stair is not climbable
-      rect(sx > 0 ? 2.6 : -8.55, sx > 0 ? 8.55 : -2.6, 13.3, 13.75);
+      rect(sx > 0 ? 2.6 : -8.55, sx > 0 ? 8.55 : -2.6, 13.3, 13.75, 1.45);
       // and the two sides of the terrace drop away
-      rect(sx * 8.5 - 0.12, sx * 8.5 + 0.12, 13.5, 20.5);
+      rect(sx * 8.5 - 0.12, sx * 8.5 + 0.12, 13.5, 20.5, 1.45);
     }
 
     // balustrade along the front edge and the two sides, with carved posts
@@ -1843,9 +1889,9 @@ export function buildWorld(scene, T, renderer) {
       p.receiveShadow = true;
       overlook.add(p);
     }
-    rect(-8.5, 8.5, 20.2, 20.7);
-    rect(-8.5, -8.0, 14.4, 20.5);
-    rect(8.0, 8.5, 14.4, 20.5);
+    rect(-8.5, 8.5, 20.2, 20.7, 2.35);
+    rect(-8.5, -8.0, 14.4, 20.5, 2.35);
+    rect(8.0, 8.5, 14.4, 20.5, 2.35);
 
     // two lamp pillars framing the view
     for (const sx of [-1, 1]) {
@@ -1871,7 +1917,7 @@ export function buildWorld(scene, T, renderer) {
       light.position.set(x, TOP + 2.9, z);
       overlook.add(light);
       world.lamps.push({ x, y: TOP + 3.05, z, color: 0xffb266, size: 1.4 });
-      circle(x, z, 0.4);
+      circle(x, z, 0.4, 4.4);
     }
 
     // a bench turned toward the ridges
@@ -1890,7 +1936,7 @@ export function buildWorld(scene, T, renderer) {
       g.position.set(0, TOP, 19.0);
       g.rotation.y = Math.PI;
       overlook.add(g);
-      rect(-1.2, 1.2, 18.6, 19.4);
+      rect(-1.2, 1.2, 18.6, 19.4, 2.25);
       world.terraceBench = { x: 0, z: 19.0, y: TOP, seatY: TOP + 0.54 };
     }
 
@@ -2156,6 +2202,28 @@ export function buildWorld(scene, T, renderer) {
   world.heightAt = heightAt;
   world.blocked = blocked;
 
+  // Height-aware occlusion for the follow camera. A knee-high balustrade, a step
+  // or a kerb must never drag the camera in on the visitor's head: the camera is
+  // only stopped by something it would actually pass through at that height.
+  // Thin posts are ignored too — sliding past a lamp post reads far better than
+  // snapping the view forward.
+  function camBlocked(x, y, z, pad = 0.1) {
+    for (const r of world.colliders.rects) {
+      if (y > (r.top ?? 99)) continue;
+      if (x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad) return true;
+    }
+    for (const c of world.colliders.circles) {
+      if (y > (c.top ?? 99)) continue;
+      if (c.r < 0.34) continue;
+      const dx = x - c.x;
+      const dz = z - c.z;
+      const rr = c.r + pad;
+      if (dx * dx + dz * dz < rr * rr) return true;
+    }
+    return false;
+  }
+  world.camBlocked = camBlocked;
+
   // rectangles that should not be entered but are not physical meshes
   // (the stair cheeks and rails are already added above)
 
@@ -2270,6 +2338,379 @@ export function buildWorld(scene, T, renderer) {
     return true;
   }
 
+  /* ------------------------ the things you can touch ------------------------ */
+
+  // A second layer of small temple rituals, each one a real object in the world:
+  // a bell frame on the forecourt, clay lamps for the pool, flowers and incense
+  // for the shrine, a meditation mat, seats on the hill and by the water, and a
+  // wish line in the garden. The app drives them; the state lives here.
+
+  const devices = {
+    bells: [],
+    diyas: [],
+    offers: 0,
+    incense: 0,
+    ribbons: [],
+    ribbonSlots: 0,
+  };
+  world.devices = devices;
+
+  /* ---- a small bell frame on the forecourt: three brass bells on cords ---- */
+  {
+    const bx = 2.95, bz = -4.7;
+    const wood = std({ map: repeat(T.woodDark, 1, 2), color: 0x6d4a33, roughness: 0.88 });
+    for (const dx of [-0.82, 0.82]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.5, 0.16), wood);
+      post.position.set(bx + dx, 1.25, bz);
+      post.castShadow = true;
+      post.receiveShadow = true;
+      scene.add(post);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.32), M.carvedDeep);
+      foot.position.set(bx + dx, 0.08, bz);
+      foot.castShadow = true;
+      scene.add(foot);
+      circle(bx + dx, bz, 0.18, 2.75);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.15, 0.2), wood);
+    beam.position.set(bx, 2.5, bz);
+    beam.castShadow = true;
+    scene.add(beam);
+    // a pair of carved brackets and a shallow tile cap
+    for (const sx of [-1, 1]) {
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.16), M.carved);
+      br.position.set(bx + sx * 0.62, 2.4, bz);
+      br.rotation.z = sx * 0.5;
+      scene.add(br);
+    }
+    const capMat = std({ map: repeat(T.stone, 2, 1), color: 0x9a6a4a, roughness: 0.9 });
+    for (const sx of [-1, 1]) {
+      const slope = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.09, 0.64), capMat);
+      slope.position.set(bx + sx * 0.52, 2.68, bz);
+      slope.rotation.z = sx * 0.32;
+      slope.castShadow = true;
+      scene.add(slope);
+    }
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.7), M.carvedDeep);
+    ridge.position.set(bx, 2.84, bz);
+    scene.add(ridge);
+
+    const brass = M.brass;
+    const cordMat = std({ color: 0xb08252, roughness: 0.96 });
+    for (let i = 0; i < 3; i += 1) {
+      const x = bx + (i - 1) * 0.6;
+      const root = new THREE.Group();
+      root.position.set(x, 2.44, bz);
+      const swing = new THREE.Group();
+      root.add(swing);
+      const hang = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.2, 5), M.bronze);
+      hang.position.y = -0.1;
+      swing.add(hang);
+      const profile = [[0.045, 0], [0.085, -0.05], [0.115, -0.12], [0.132, -0.2], [0.126, -0.228]];
+      const body = new THREE.Mesh(
+        new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 18),
+        brass,
+      );
+      body.castShadow = true;
+      swing.add(body);
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.008, 5, 18), M.gold);
+      lip.rotation.x = Math.PI / 2;
+      lip.position.y = -0.226;
+      swing.add(lip);
+      const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), M.bronze);
+      clapper.position.y = -0.2;
+      swing.add(clapper);
+      // the cord that hangs within reach
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.78, 4), cordMat);
+      cord.position.y = -0.62;
+      swing.add(cord);
+      const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.17, 6), M.hibiscus);
+      tassel.position.y = -1.04;
+      tassel.rotation.x = Math.PI;
+      swing.add(tassel);
+      scene.add(root);
+      devices.bells.push({ root, swing, body, sway: 0, swayVel: 0, index: i });
+    }
+  }
+  world.ringEaveBells = () => {
+    devices.bells.forEach((b, i) => { b.swayVel += 2.4 - i * 0.35; });
+  };
+
+  /* ---- clay lamps: a basket by the pool and a diya that drifts away ---- */
+  {
+    const bx = 7.3, bz = 5.62;
+    const clay = std({ color: 0xa9603f, roughness: 0.95, side: THREE.DoubleSide });
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.17, 16, 1, true), clay);
+    basket.position.set(bx, 0.09, bz);
+    basket.castShadow = true;
+    scene.add(basket);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.022, 6, 20), std({ color: 0xb96c45, roughness: 0.9 }));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(bx, 0.175, bz);
+    scene.add(rim);
+    const tray = new THREE.Mesh(new THREE.CircleGeometry(0.2, 16), std({ color: 0x8d4f34, roughness: 0.95 }));
+    tray.rotation.x = -Math.PI / 2;
+    tray.position.set(bx, 0.03, bz);
+    scene.add(tray);
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i / 5) * Math.PI * 2 + 0.4;
+      const cup = lathe([[0.055, 0], [0.072, 0.02], [0.068, 0.055]], 10, M.terra, { x: bx + Math.cos(a) * 0.11, y: 0.03, z: bz + Math.sin(a) * 0.11 });
+      scene.add(cup);
+      const wick = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.05, 5), std({ color: 0xf1dcae, roughness: 0.9 }));
+      wick.position.set(bx + Math.cos(a) * 0.11, 0.1, bz + Math.sin(a) * 0.11);
+      scene.add(wick);
+    }
+    circle(bx, bz, 0.28, 0.3);
+  }
+
+  function buildDiya() {
+    const g = new THREE.Group();
+    const bowl = lathe(
+      [[0.035, 0], [0.085, 0.012], [0.115, 0.045], [0.108, 0.07], [0.075, 0.055]],
+      14,
+      std({ color: 0xa85c39, roughness: 0.9 }),
+    );
+    g.add(bowl);
+    const petal = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.012, 5, 14), std({ color: 0xe4a442, roughness: 0.8 }));
+    petal.rotation.x = Math.PI / 2;
+    petal.position.y = 0.058;
+    g.add(petal);
+    const wick = new THREE.Mesh(new THREE.ConeGeometry(0.026, 0.085, 6), M.flame);
+    wick.position.y = 0.105;
+    g.add(wick);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb066, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glow.position.y = 0.11;
+    glow.scale.setScalar(0.85);
+    g.add(glow);
+    return { group: g, wick, glow };
+  }
+
+  world.floatDiya = (x, z) => {
+    if (!pondInfo) return null;
+    const { group, wick, glow } = buildDiya();
+    const { cx, cz, rx, rz, level } = pondInfo;
+    const startA = Math.atan2((z - cz) / rz, (x - cx) / rx);
+    const startR = Math.hypot((x - cx) / rx, (z - cz) / rz);
+    const state = {
+      group, wick, glow, age: 0,
+      a0: startA, r0: Math.min(0.94, Math.max(0.55, startR)), speed: 0.055 + Math.random() * 0.02, phase: Math.random() * 6.28,
+      cx, cz, rx, rz, level,
+    };
+    group.position.set(x, level + 0.02, z);
+    group.rotation.y = Math.random() * 6.28;
+    scene.add(group);
+    devices.diyas.push(state);
+    if (world.pond) world.pond.material.uniforms.uTouch.value.set(x, 0, world.time || 0);
+    return state;
+  };
+
+  /* ---- marigolds for the shrine: a pile that grows ring by ring ---- */
+  const altarPile = new THREE.Group();
+  altarPile.position.set(0.1, 1.22, 7.5);
+  scene.add(altarPile);
+  devices.altarPile = altarPile;
+  world.offerToAltar = (level = 1) => {
+    const ring = new THREE.Group();
+    const n = 9;
+    const radius = 0.1 + level * 0.09;
+    for (let i = 0; i < n; i += 1) {
+      const a = (i / n) * Math.PI * 2 + level * 0.7;
+      const petals = new THREE.Group();
+      for (let p = 0; p < 6; p += 1) {
+        const pa = (p / 6) * Math.PI * 2;
+        const petal = new THREE.Mesh(
+          new THREE.SphereGeometry(0.028, 7, 5),
+          i % 4 === 3 ? M.petalWhite : M.marigold,
+        );
+        petal.position.set(Math.cos(pa) * 0.024, 0, Math.sin(pa) * 0.024);
+        petal.scale.set(1.2, 0.55, 1.2);
+        petals.add(petal);
+      }
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 5), M.gold);
+      core.position.y = 0.012;
+      petals.add(core);
+      petals.position.set(Math.cos(a) * radius, 0.02 + level * 0.012, Math.sin(a) * radius);
+      petals.rotation.y = a;
+      ring.add(petals);
+    }
+    altarPile.add(ring);
+    devices.offers = level;
+    return ring;
+  };
+
+  /* ---- a petal burst: papery marigold petals that flutter and settle ---- */
+  function petalBurst(x, y, z, count = 26) {
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    const vel = [];
+    for (let i = 0; i < count; i += 1) {
+      pos[i * 3] = x + (Math.random() - 0.5) * 0.3;
+      pos[i * 3 + 1] = y + Math.random() * 0.2;
+      pos[i * 3 + 2] = z + (Math.random() - 0.5) * 0.3;
+      vel.push(new THREE.Vector3(
+        (Math.random() - 0.5) * 0.6,
+        0.35 + Math.random() * 0.75,
+        (Math.random() - 0.5) * 0.6,
+      ));
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      map: T.dust, color: 0xf0a63a, size: 0.11, transparent: true, opacity: 0.95,
+      depthWrite: false, sizeAttenuation: true, blending: THREE.AdditiveBlending,
+    });
+    const points = new THREE.Points(geo, mat);
+    scene.add(points);
+    let age = 0;
+    const step = (dt) => {
+      age += dt;
+      const arr = geo.attributes.position.array;
+      for (let i = 0; i < count; i += 1) {
+        const v = vel[i];
+        v.y -= 0.55 * dt;
+        v.x += Math.sin(age * 3 + i) * 0.14 * dt;
+        v.z += Math.cos(age * 2.4 + i) * 0.14 * dt;
+        arr[i * 3] += v.x * dt;
+        arr[i * 3 + 1] += v.y * dt;
+        arr[i * 3 + 2] += v.z * dt;
+        if (arr[i * 3 + 1] < 1.24) { arr[i * 3 + 1] = 1.24; v.set(0, 0, 0); }
+      }
+      geo.attributes.position.needsUpdate = true;
+      mat.opacity = Math.max(0, 0.95 * (1 - age / 3.2));
+      if (age > 3.2) {
+        scene.remove(points);
+        geo.dispose();
+        mat.dispose();
+        const i = world.updates.indexOf(step);
+        if (i >= 0) world.updates.splice(i, 1);
+      }
+    };
+    world.updates.push(step);
+  }
+  world.petalBurst = petalBurst;
+
+  /* ---- a meditation mat before the sanctum ---- */
+  {
+    const mx = -2.35, mz = 5.45;
+    const mat = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.44, 0.07, 20),
+      std({ map: repeat(T.fabric, 3, 3), color: 0xc98a4e, roughness: 0.96 }),
+    );
+    mat.position.set(mx, 0.42 + 0.035, mz);
+    mat.castShadow = true;
+    mat.receiveShadow = true;
+    scene.add(mat);
+    const edge = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.022, 6, 24), std({ color: 0xe0b26a, roughness: 0.7 }));
+    edge.rotation.x = Math.PI / 2;
+    edge.position.set(mx, 0.456, mz);
+    scene.add(edge);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), std({ color: 0xe0b26a, roughness: 0.7 }));
+    knot.position.set(mx + 0.42, 0.47, mz);
+    scene.add(knot);
+  }
+
+  /* ---- seats: a stone drum on the hill terrace, a bench above the pool ---- */
+  {
+    const sx = -5.2, sz = 16.35, TOP = 1.25;
+    const drum = lathe(
+      [[0.5, 0], [0.54, 0.05], [0.46, 0.12], [0.44, 0.34], [0.5, 0.42], [0.52, 0.46]],
+      18,
+      M.carved,
+      { x: sx, y: TOP, z: sz },
+    );
+    drum.castShadow = true;
+    drum.receiveShadow = true;
+    overlook.add(drum);
+    const cushion = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.44, 0.46, 0.1, 18),
+      std({ map: repeat(T.fabric, 2, 2), color: 0xb8643c, roughness: 0.95 }),
+    );
+    cushion.position.set(sx, TOP + 0.51, sz);
+    cushion.castShadow = true;
+    overlook.add(cushion);
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const stud = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), M.brass);
+      stud.position.set(sx + Math.cos(a) * 0.47, TOP + 0.2, sz + Math.sin(a) * 0.47);
+      overlook.add(stud);
+    }
+    circle(sx, sz, 0.5, TOP + 0.6);
+  }
+  {
+    // a low backless bench on the north shore of the lotus pool, facing the
+    // water: with nothing behind the sitter the camera can sit behind her and
+    // look straight out over the pool
+    const bx = 9.4, bz = 8.4;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.62), M.carved);
+    seat.position.set(bx, 0.46, bz);
+    seat.castShadow = true;
+    seat.receiveShadow = true;
+    scene.add(seat);
+    for (const sx of [-0.82, 0.82]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.46, 0.5), M.stoneWarm);
+      leg.position.set(bx + sx, 0.23, bz);
+      leg.castShadow = true;
+      scene.add(leg);
+    }
+    for (const sx of [-0.6, 0, 0.6]) {
+      const rosette = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.016, 5, 12), M.carvedDeep);
+      rosette.position.set(bx + sx, 0.39, bz - 0.31);
+      scene.add(rosette);
+    }
+    rect(bx - 1.05, bx + 1.05, bz - 0.31, bz + 0.31, 0.55);
+  }
+
+  /* ---- the wish line under the garden banyan ---- */
+  {
+    const rope = new THREE.Group();
+    const postMat = std({ map: repeat(T.wood, 1, 2), color: 0x8a6446, roughness: 0.92 });
+    for (const [px, pz] of [[-15.85, 4.0], [-13.75, 4.0]]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.82, 7), postMat);
+      post.position.set(px, 0.91, pz);
+      post.castShadow = true;
+      garden.add(post);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), M.brass);
+      cap.position.set(px, 1.84, pz);
+      garden.add(cap);
+      circle(px, pz, 0.1, 1.9);
+    }
+    // a rope that sags between the posts
+    const pts = [];
+    for (let i = 0; i <= 12; i += 1) {
+      const t = i / 12;
+      pts.push(new THREE.Vector3(-15.85 + t * 2.1, 1.78 - Math.sin(t * Math.PI) * 0.12, 4.0));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const cord = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.014, 5, false), std({ color: 0xc2a373, roughness: 0.95 }));
+    garden.add(cord);
+    devices.wishCurve = curve;
+    // small brass bells at either end, so the line answers when ribbons go on
+    for (const px of [-15.85, -13.75]) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), M.brass);
+      b.position.set(px, 1.7, 4.0);
+      garden.add(b);
+    }
+  }
+  world.tieRibbon = () => {
+    const n = devices.ribbonSlots;
+    if (n >= 12) return null;
+    devices.ribbonSlots = n + 1;
+    const t = 0.12 + (n % 11) / 11 * 0.76;
+    const p = devices.wishCurve.getPoint(t);
+    const colors = [0xd8542e, 0xe0a02a, 0xf2e2c2, 0xb5462f, 0x67a06a, 0xd06f9a];
+    const mat = new THREE.MeshStandardMaterial({
+      color: colors[n % colors.length], roughness: 0.86, side: THREE.DoubleSide,
+    });
+    const ribbon = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.42, 1, 4), mat);
+    ribbon.position.set(p.x, p.y - 0.21, p.z + 0.01);
+    ribbon.castShadow = false;
+    garden.add(ribbon);
+    const tag = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.012), std({ color: 0xe8d6b4, roughness: 0.85 }));
+    tag.position.set(p.x, p.y - 0.44, p.z + 0.02);
+    garden.add(tag);
+    const state = { mesh: ribbon, tag, phase: Math.random() * 6.28, t };
+    devices.ribbons.push(state);
+    return state;
+  };
+
   /* -------------------------------- stations ------------------------------- */
 
   world.stations = {
@@ -2277,9 +2718,29 @@ export function buildWorld(scene, T, renderer) {
     flowers: { stand: { x: -10.2, z: 3.25 }, look: { x: -10.2, z: 4.4, y: 0.9 }, radius: 1.7 },
     lamp: { stand: { x: 0, z: 5.35 }, look: { x: 0, z: 6.5, y: 0.95 }, radius: 1.9 },
     water: { stand: { x: 7.7, z: 3.0 }, look: { x: 10.4, z: 3.0, y: 0.15 }, radius: 2.2 },
-    bench: { stand: { x: -3.55, z: -10.6 }, look: { x: -5.1, z: -10.6, y: 0.6 }, radius: 1.5, seat: { x: -5.1, z: -10.6, y: 0.54, rotY: Math.PI / 2 } },
+    bench: { stand: { x: -3.55, z: -10.6 }, look: { x: -5.1, z: -10.6, y: 0.6 }, radius: 1.5, seat: { x: -5.1, z: -10.6, y: 0.54, rotY: Math.PI / 2, yaw: Math.PI / 2, camYaw: Math.PI / 2 - 2.1 } },
     terrace: { stand: { x: 0, z: 18.2 }, look: { x: 0, z: 26, y: 2.0 }, radius: 2.0 },
-    terraceSit: { stand: { x: 0, z: 18.3 }, look: { x: 0, z: 22, y: 1.6 }, radius: 1.3, seat: { x: 0, z: 19.0, y: 1.25 + 0.54, rotY: 0 } },
+    terraceSit: { stand: { x: 0, z: 18.3 }, look: { x: 0, z: 22, y: 1.6 }, radius: 1.3, seat: { x: 0, z: 19.0, y: 1.25 + 0.54, rotY: 0, yaw: 0 } },
+
+    // --- the new rituals ---
+    eave: { stand: { x: 2.95, z: -5.6 }, look: { x: 2.95, z: -4.7, y: 2.0 }, radius: 1.8 },
+    altar: { stand: { x: 1.7, z: 5.5 }, look: { x: 0.1, z: 7.5, y: 1.35 }, radius: 1.7 },
+    incense: { stand: { x: -3.8, z: 2.45 }, look: { x: -4.35, z: 2.4, y: 1.1 }, radius: 1.5 },
+    diya: { stand: { x: 7.55, z: 5.55 }, look: { x: 10.6, z: 4.5, y: 0.2 }, radius: 1.9 },
+    mat: {
+      stand: { x: -2.35, z: 4.55 }, look: { x: 0, z: 8.6, y: 1.2 }, radius: 1.6,
+      seat: { x: -2.35, z: 5.45, y: 0.68, yaw: 0, style: 'floor' },
+    },
+    pondbench: {
+      stand: { x: 9.4, z: 7.4 }, look: { x: 12.6, z: 3.0, y: 0.25 }, radius: 1.7,
+      seat: { x: 9.4, z: 8.4, y: 0.54, yaw: Math.PI },
+    },
+    hillseat: {
+      stand: { x: -5.2, z: 15.45 }, look: { x: -5.2, z: 23, y: 2.7 }, radius: 1.8,
+      seat: { x: -5.2, z: 16.35, y: 1.86, yaw: 0, style: 'bench' },
+    },
+    wish: { stand: { x: -14.8, z: 4.75 }, look: { x: -14.8, z: 4.0, y: 1.6 }, radius: 1.7 },
+    wave: { stand: { x: 2.4, z: 18.5 }, look: { x: 2.4, z: 30, y: 3.2 }, radius: 1.9 },
   };
 
   /* ------------------------------ animations ------------------------------- */
@@ -2296,6 +2757,7 @@ export function buildWorld(scene, T, renderer) {
   world.lightLamp = () => { lampLit = 1; };
   world.lightDiyas = () => { diyaLit = 1; };
   world.isLit = () => lampLit > 0.5;
+  world.lightIncense = () => { devices.incense = 1; };
 
   world.update = (dt, t, camera) => {
     world.time = t;
@@ -2325,6 +2787,39 @@ export function buildWorld(scene, T, renderer) {
     }
     // lantern haloes breathe a little
     world.updates.forEach((u) => u(dt, t));
+
+    // --- the small rituals ---
+    // three brass bells swinging on their cords, settling like pendulums
+    devices.bells.forEach((b) => {
+      b.swayVel += (-b.sway * 11 - b.swayVel * 1.5) * dt;
+      b.sway += b.swayVel * dt;
+      b.swing.rotation.z = b.sway * 0.26;
+      b.swing.rotation.x = b.sway * 0.08;
+    });
+    // clay lamps drifting on the lotus pool
+    devices.diyas.forEach((d, i) => {
+      d.age += dt;
+      const a = d.a0 + d.age * d.speed;
+      const r = d.r0 + 0.06 * Math.sin(d.age * 0.21 + d.phase);
+      d.group.position.x = d.cx + Math.cos(a) * d.rx * r;
+      d.group.position.z = d.cz + Math.sin(a) * d.rz * r;
+      d.group.position.y = d.level + 0.02 + Math.sin(t * 1.3 + i * 2.1) * 0.008;
+      d.group.rotation.y += dt * 0.06;
+      d.group.rotation.z = Math.sin(t * 1.1 + i) * 0.05;
+      const flick = 0.82 + 0.18 * Math.sin(t * 8 + i * 3.1) * Math.sin(t * 3.3 + i);
+      d.wick.scale.y = 0.85 + flick * 0.3;
+      d.glow.scale.setScalar(0.8 + flick * 0.25);
+      d.glow.material.opacity = 0.5 + flick * 0.25;
+    });
+    // ribbons on the wish line breathing in the evening air
+    devices.ribbons.forEach((r) => {
+      r.mesh.rotation.z = Math.sin(t * 1.5 + r.phase) * 0.16 + Math.sin(t * 3.1 + r.phase) * 0.05;
+      r.mesh.rotation.x = Math.sin(t * 0.9 + r.phase * 2) * 0.12;
+      r.tag.rotation.z = r.mesh.rotation.z * 0.7;
+      r.tag.position.x = r.mesh.position.x + Math.sin(t * 1.5 + r.phase) * 0.05;
+    });
+    // the marigold pile on the altar keeps a faint glow
+    if (devices.altarPile) devices.altarPile.rotation.y = Math.sin(t * 0.12) * 0.05;
   };
 
   world.splash = (x, z) => {

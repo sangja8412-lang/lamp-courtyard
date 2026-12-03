@@ -292,6 +292,134 @@ export class AudioEngine {
     src.start(now);
   }
 
+  /** A cluster of small brass bells: bright, staggered tinkles. */
+  tinkle(level = 1) {
+    if (!this.ready) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const bus = ctx.createGain();
+    bus.gain.value = 0.5 * level;
+    const verb = ctx.createConvolver();
+    verb.buffer = this.impulse(1.6, 2.6);
+    bus.connect(this.master);
+    bus.connect(verb).connect(this.master);
+    const notes = [1180, 1470, 1760, 2093, 1310, 1660, 2340];
+    notes.forEach((f, i) => {
+      const t = now + 0.02 + i * 0.055 + Math.random() * 0.05;
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f * (0.98 + Math.random() * 0.05);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.055 / (1 + i * 0.25), t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4 + Math.random() * 0.7);
+      o.connect(g).connect(bus);
+      o.start(t);
+      o.stop(t + 2.2);
+    });
+  }
+
+  /** A singing bowl: a low, beating tone that hangs in the air for a long time. */
+  bowl(f0 = 196, level = 1) {
+    if (!this.ready) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const bus = ctx.createGain();
+    bus.gain.value = 0.55 * level;
+    const verb = ctx.createConvolver();
+    verb.buffer = this.impulse(5.0, 1.6);
+    bus.connect(this.master);
+    bus.connect(verb).connect(this.master);
+    // two nearly-tuned partials per note give the slow shimmer of a struck bowl
+    for (const [ratio, amp, dur, det] of [
+      [1, 0.30, 9.0, 0], [1, 0.22, 9.0, 1.6], [2.72, 0.10, 6.0, 0], [5.15, 0.045, 3.4, 2],
+    ]) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f0 * ratio;
+      o.detune.value = det;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(amp, now + (ratio > 2 ? 0.02 : 0.08));
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      o.connect(g).connect(bus);
+      o.start(now);
+      o.stop(now + dur + 0.1);
+    }
+    // the soft strike of the mallet
+    const knock = ctx.createBufferSource();
+    knock.buffer = this.noiseBuffer(0.1, 'white');
+    const kf = ctx.createBiquadFilter();
+    kf.type = 'bandpass';
+    kf.frequency.value = 900;
+    const kg = ctx.createGain();
+    kg.gain.setValueAtTime(0.12, now);
+    kg.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    knock.connect(kf).connect(kg).connect(bus);
+    knock.start(now);
+  }
+
+  /** Cloth in the wind — a ribbon tied on a branch. */
+  rustle(level = 1) {
+    if (!this.ready) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(1.2, 'pink');
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1600, now);
+    bp.frequency.exponentialRampToValueAtTime(3200, now + 0.5);
+    bp.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.03 * level, now + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+    src.connect(bp).connect(g).connect(this.master);
+    src.start(now);
+  }
+
+  /** A small clay lamp set on the water: a low plop and a whisper of flame. */
+  floatLamp() {
+    if (!this.ready) return;
+    this.splash();
+    setTimeout(() => { if (this.ready) this.flame(); }, 220);
+    setTimeout(() => { if (this.ready) this.chime(660); }, 460);
+  }
+
+  /** Incense catching: a soft rush of air and a dry crackle. */
+  incense() {
+    if (!this.ready) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer(1.6, 'pink');
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(2400, now);
+    f.frequency.exponentialRampToValueAtTime(700, now + 0.9);
+    f.Q.value = 0.9;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.045, now + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.3);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(now);
+    for (let i = 0; i < 4; i += 1) {
+      const t = now + 0.3 + i * 0.22;
+      const c = this.ctx.createBufferSource();
+      c.buffer = this.noiseBuffer(0.06, 'white');
+      const cf = this.ctx.createBiquadFilter();
+      cf.type = 'highpass';
+      cf.frequency.value = 3200;
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(0.02, t);
+      cg.gain.exponentialRampToValueAtTime(0.0005, t + 0.05);
+      c.connect(cf).connect(cg).connect(this.master);
+      c.start(t);
+    }
+  }
+
   /** A small reverb impulse for the bell. */
   impulse(seconds = 3, decay = 2) {
     const rate = this.ctx.sampleRate;
