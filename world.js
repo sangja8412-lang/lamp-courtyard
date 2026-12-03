@@ -1483,7 +1483,14 @@ export function buildWorld(scene, T, renderer) {
     basin.scale.set(rx + 0.45, 1, rz + 0.45);
     basin.receiveShadow = true;
     pond.add(basin);
-    const cap = new THREE.Mesh(new THREE.RingGeometry(1, 1.13, 48), M.carved);
+    // the carved lip runs right round the tank except at the west, where the
+    // rim opens for the visitor to step up and reach the water; a closed ring
+    // there cut straight across her legs and body
+    const WEST_GAP = 0.29;
+    const cap = new THREE.Mesh(
+      new THREE.RingGeometry(1, 1.13, 48, 1, Math.PI + WEST_GAP, Math.PI * 2 - WEST_GAP * 2),
+      M.carved,
+    );
     cap.rotation.x = -Math.PI / 2;
     cap.position.set(cx, 0.43, cz);
     cap.scale.set(rx + 0.42, rz + 0.42, 1);
@@ -1647,9 +1654,10 @@ export function buildWorld(scene, T, renderer) {
 
     world.pond = { water, material: waterMat, level, rt, sample: () => { const buf = new Uint8Array(4); renderer ? renderer.readRenderTargetPixels(rt, Math.floor(rt.width/2), Math.floor(rt.height/2), 1, 1, buf) : null; return Array.from(buf); } };
 
-    // stone rim: carved blocks around the pool
+    // stone rim: carved blocks around the pool, open at the west
     for (let i = 0; i < 34; i += 1) {
       const a = (i / 34) * Math.PI * 2;
+      if (Math.abs(a - Math.PI) < WEST_GAP) continue;
       const x = cx + Math.cos(a) * (rx + 0.42);
       const z = cz + Math.sin(a) * (rz + 0.42);
       const block = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.2, 0.44), M.carved);
@@ -1659,15 +1667,20 @@ export function buildWorld(scene, T, renderer) {
       block.receiveShadow = true;
       pond.add(block);
     }
-    // a gap in the rim on the west for the stepping stone
-    // (the character stands here; we simply keep colliders off this point)
-
-    // stone landing at the west edge
-    const landing = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 1.6), M.carved);
-    landing.position.set(cx - rx - 0.62, 0.15, cz);
-    landing.receiveShadow = true;
-    landing.castShadow = true;
-    pond.add(landing);
+    // stone apron at the west: a low paving that hugs the tank wall, so the
+    // visitor stands on stone where the path meets the pool and no grass shows
+    // through between the path, the tank and the old raised landing
+    {
+      const apron = new THREE.Mesh(
+        new THREE.RingGeometry(1, 1.35, 26, 1, Math.PI - 0.62, 1.24),
+        M.floor,
+      );
+      apron.rotation.x = -Math.PI / 2;
+      apron.position.set(cx, 0.03, cz);
+      apron.scale.set(rx + 0.45, rz + 0.45, 1);
+      apron.receiveShadow = true;
+      pond.add(apron);
+    }
 
     // lotus leaves
     const leaves = [];
@@ -1748,8 +1761,9 @@ export function buildWorld(scene, T, renderer) {
     }
     pond.add(instanced(new THREE.CylinderGeometry(0.014, 0.022, 1, 4), std({ color: 0x6f7a4a, roughness: 0.95 }), reedItems, { cast: false }));
 
-    // keep the character out of the water (but leave the west landing open)
-    rect(cx - rx + 0.15, cx + rx + 1, cz - rz - 0.4, cz + rz + 0.4);
+    // keep the character out of the water (the west opening stays walkable up
+    // to the tank wall, so she can stop at the rim instead of stepping into it)
+    rect(cx - rx - 0.45, cx + rx + 1, cz - rz - 0.4, cz + rz + 0.4);
     circle(cx, cz, 0.1);
 
     // a couple of flat rocks with moss at the south shore
@@ -2262,7 +2276,7 @@ export function buildWorld(scene, T, renderer) {
     bell: { stand: { x: -12.4, z: 1.05 }, look: { x: -12.4, z: 1.9, y: 1.15 }, reach: { x: -12.4, y: 1.05, z: 0.75 }, radius: 2.1 },
     flowers: { stand: { x: -10.2, z: 3.25 }, look: { x: -10.2, z: 4.4, y: 0.9 }, radius: 1.7 },
     lamp: { stand: { x: 0, z: 5.35 }, look: { x: 0, z: 6.5, y: 0.95 }, radius: 1.9 },
-    water: { stand: { x: 8.2, z: 3.0 }, look: { x: 10.2, z: 3.0, y: -0.1 }, radius: 2.0 },
+    water: { stand: { x: 7.7, z: 3.0 }, look: { x: 10.4, z: 3.0, y: 0.15 }, radius: 2.2 },
     bench: { stand: { x: -3.55, z: -10.6 }, look: { x: -5.1, z: -10.6, y: 0.6 }, radius: 1.5, seat: { x: -5.1, z: -10.6, y: 0.54, rotY: Math.PI / 2 } },
     terrace: { stand: { x: 0, z: 18.2 }, look: { x: 0, z: 26, y: 2.0 }, radius: 2.0 },
     terraceSit: { stand: { x: 0, z: 18.3 }, look: { x: 0, z: 22, y: 1.6 }, radius: 1.3, seat: { x: 0, z: 19.0, y: 1.25 + 0.54, rotY: 0 } },
