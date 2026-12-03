@@ -1672,7 +1672,7 @@ export function buildWorld(scene, T, renderer) {
     // through between the path, the tank and the old raised landing
     {
       const apron = new THREE.Mesh(
-        new THREE.RingGeometry(1, 1.35, 34, 1, Math.PI + 0.62, Math.PI * 2 - 1.24),
+        new THREE.RingGeometry(1, 1.35, 26, 1, Math.PI - 0.62, 1.24),
         M.floor,
       );
       apron.rotation.x = -Math.PI / 2;
