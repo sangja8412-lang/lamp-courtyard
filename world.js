@@ -1853,7 +1853,7 @@ export function buildWorld(scene, T, renderer) {
       halo.position.set(x, TOP + 3.05, z);
       halo.scale.setScalar(2.0);
       overlook.add(halo);
-      const light = new THREE.PointLight(0xffb066, 6, 9, 2);
+      const light = new THREE.PointLight(0xffb877, 11, 11, 2);
       light.position.set(x, TOP + 2.9, z);
       overlook.add(light);
       world.lamps.push({ x, y: TOP + 3.05, z, color: 0xffb266, size: 1.4 });
@@ -1863,7 +1863,7 @@ export function buildWorld(scene, T, renderer) {
     // a bench turned toward the ridges
     {
       const g = new THREE.Group();
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 0.6), M.woodDark);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 0.6), M.carved);
       seat.position.y = 0.46;
       seat.castShadow = true;
       g.add(seat);
@@ -1982,6 +1982,7 @@ export function buildWorld(scene, T, renderer) {
       const x = Math.cos(a) * r, z = Math.sin(a) * r + 2;
       if (Math.abs(x) < 9 && z < 1 && z > -18) continue;
       if (x > 8 && x < 18 && z > -3 && z < 9) continue;
+      if (z > 14) continue; // keep the view north of the terrace open
       const sc = 0.9 + rand() * 0.8;
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sc, 0.28 * sc, 2.6 * sc, 7), std({ map: repeat(T.wood, 1, 2), color: 0x7d5f48, roughness: 0.95 }));
       trunk.position.set(x, 1.3 * sc, z);
@@ -2061,16 +2062,7 @@ export function buildWorld(scene, T, renderer) {
   /* ---------------------------- beyond the terrace -------------------------- */
 
   {
-    // a soft line of trees on the far slopes and tiny village lights in the valley
-    for (let i = 0; i < 20; i += 1) {
-      const x = -80 + i * 8.4 + rnd(-3, 3);
-      const z = 74 + rnd(0, 20);
-      const s = 3.0 + rand() * 2.4;
-      const crown = new THREE.Mesh(blobGeometry(2.2 * s * 0.6, 400 + i), i % 2 ? M.leafDark : M.leaf);
-      crown.position.set(x, 2.0 * s * 0.55, z);
-      crown.scale.y = 1.3;
-      scene.add(crown);
-    }
+    // tiny village lights in the valley far below the terrace
     const lightCount = 52;
     const pos = new Float32Array(lightCount * 3);
     for (let i = 0; i < lightCount; i += 1) {
