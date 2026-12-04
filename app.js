@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b26';
-import { createTextures } from './textures.js?v=b26';
-import { buildWorld, ROOF } from './world.js?v=b26';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b26';
-import { AudioEngine } from './audio.js?v=b26';
+import * as THREE from './three.module.js?v=b27';
+import { createTextures } from './textures.js?v=b27';
+import { buildWorld, ROOF } from './world.js?v=b27';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b27';
+import { AudioEngine } from './audio.js?v=b27';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -222,6 +222,7 @@ const S = {
   vel: new THREE.Vector3(),
   yaw: 0,
   camYaw: 0,
+  camYawView: 0,
   camPitch: 0.2,
   camDist: 5.2,
   camDistTarget: 5.2,
@@ -409,6 +410,7 @@ const CAM_TIGHT = 0.95;   // …but in a lane too narrow for that it comes right
 const CAM_GAP = 1.7;      // b26: and never closer than this to her head, measured in 3D —
                           // when the room behind runs out it rides up over her instead
 const CAM_PAD = 0.32;     // how far the camera stays off a wall or a roof edge
+const CAM_START_PAD = 0.20; // b27: …and how much it asks for right at her head
 const CAM_DEFAULT = 5.2;
 
 function setCamDist(value, snap = false) {
@@ -447,7 +449,8 @@ function clearDistance(yaw, dist) {
     const px = camTarget.x + dx * dist * t;
     const pz = camTarget.z + dz * dist * t;
     const py = camTarget.y + totalY * t;
-    return py < world.heightAt(px, pz, py) + 0.38 || world.camBlocked(px, py, pz, CAM_PAD);
+    return py < world.heightAt(px, pz, py) + 0.38
+      || world.camBlocked(px, py, pz, camPadAt(dist * t));
   };
   const stepT = 0.16 / Math.max(0.25, dist);
   let lo = 0;
@@ -467,10 +470,46 @@ function clearDistance(yaw, dist) {
   return dist;
 }
 
+// b27: the clearance the lens keeps from stone ramps in with distance instead of
+// starting at its full 0.32 m. A visitor can stand 0.24 m from a pillar, a wall or
+// the cheek of the stair (that is the walking pad), so demanding 0.32 m right at
+// her head made every direction read as "blocked" the moment she came close to
+// one — the view then dropped to 0.95 m and climbed over her head beside any wall.
+// At her head the pad is her own walking clearance; 0.35 m out it is the lens pad.
+function camPadAt(reach) {
+  return Math.min(CAM_PAD, CAM_START_PAD + reach * 0.36);
+}
+
+// Is the visitor's head actually in view from a camera spot? Used before the
+// camera is allowed to climb: rising over her head is only worth anything if
+// nothing (a roof slab, a hanging lamp) ends up between the lens and her.
+function sightlineClear(ax, ay, az, bx, by, bz) {
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 0.2) return true;
+  const steps = Math.max(2, Math.round(len / 0.16));
+  for (let i = 1; i < steps; i += 1) {
+    const t = i / steps;
+    const px = ax + dx * t, py = ay + dy * t, pz = az + dz * t;
+    if (py < world.heightAt(px, pz, py) + 0.26) return false;
+    if (world.camBlocked(px, py, pz, camPadAt(len * t))) return false;
+  }
+  return true;
+}
+
 // Directions the camera looks for room in when the visitor's back is against
 // something. Scanned nearest-first on both sides, so it picks the smallest turn
 // that clears the view.
 const CAM_SCAN = [0.16, -0.16, 0.32, -0.32, 0.5, -0.5, 0.7, -0.7, 0.92, -0.92, 1.15, -1.15];
+
+// b27: the same idea on a finer, wider fan — every 0.15 rad out to 1.95 either
+// side. Scored against the turn it costs, so the view settles on a direction with
+// real room rather than on the first ray that happens to be a little longer.
+const CAM_FAN = (() => {
+  const out = [];
+  for (let a = 0.15; a <= 1.96; a += 0.15) out.push(+a.toFixed(2), +(-a).toFixed(2));
+  return out;
+})();
 
 // The smoothed camera can cut a corner the wanted spot never takes: a fast drag
 // swings the wanted position to the far side of a wall in one frame, and the
@@ -487,7 +526,7 @@ function clampCameraToLine() {
   if (len < 0.2) return;
   const solid = (t) => {
     const px = ax + dx * t, py = ay + dy * t, pz = az + dz * t;
-    return py < world.heightAt(px, pz, py) + 0.38 || world.camBlocked(px, py, pz, CAM_PAD);
+    return py < world.heightAt(px, pz, py) + 0.38 || world.camBlocked(px, py, pz, camPadAt(len * t));
   };
   const stepT = 0.14 / len;
   let free = 0;
@@ -501,27 +540,37 @@ function clampCameraToLine() {
         if (solid(mid)) hi = mid; else lo = mid;
       }
       const want = Math.max(0.55, len * lo - 0.08);
-      if (want >= len) return;
+      // b27: a graze at the far end of the line (a column's pad clipping the last
+      // half metre, where the clearance march and this one sample differently) is
+      // not a reason to yank the view in for two frames and let it back out. Only
+      // a line that is properly cut across is worth moving the camera for.
+      if (want >= len || want > len * 0.55) return;
       // b26: coming in along the line shrinks the *height* too, and that is how
       // the view ended up sitting on the back of her head beside the roof stair
       // and the shikhara. If the free stretch is shorter than the gap we keep
       // from her, come in the same way but stay up: the head is small, so going
       // over it keeps the courtyard and the sky in the frame.
+      // b27: …but only where she is really in view from up there. Climbing over
+      // her head beside the covered walk's roof put the roof between the lens and
+      // her and filled the frame with its top; the climb is now taken only when
+      // the line from her head to the raised spot is clear.
       if (want < CAM_GAP) {
         const f = want / len;
         const hx = dx * f;
         const hz = dz * f;
         let hy = dy;
-        for (let i = 0; i < 6; i += 1) {
+        for (let i = 0; i < 7; i += 1) {
           const px = ax + hx, py = ay + hy, pz = az + hz;
           if (Math.hypot(hx, hy, hz) >= CAM_GAP
             && py > world.heightAt(px, pz, py) + 0.34
-            && !world.camBlocked(px, py, pz, CAM_PAD)) break;
+            && !world.camBlocked(px, py, pz, CAM_PAD)
+            && sightlineClear(ax, ay, az, px, py, pz)) {
+            camera.position.set(px, py, pz);
+            if (window.__camStats) window.__camStats.rise += 1;
+            return;
+          }
           hy += 0.4;
         }
-        camera.position.set(ax + hx, ay + hy, az + hz);
-        if (window.__camStats) window.__camStats.rise += 1;
-        return;
       }
       const f = want / len;
       camera.position.set(ax + dx * f, ay + dy * f, az + dz * f);
@@ -538,6 +587,18 @@ function updateCamera(dt, snap = false) {
   // The focus point follows the head through a spring: a step onto the plinth, a
   // stair or sitting down no longer kicks the view up or down for a frame.
   S.camFocusY += (headY - S.camFocusY) * (snap ? 1 : 1 - Math.exp(-9 * dt));
+  // b27: the drag is smoothed as a *turn*, not as a straight line between two
+  // camera positions. Sliding the position from the old spot to the new one let
+  // the lens cut across a post or the lip of the covered walk, and the clamp then
+  // pinned it there frame after frame — the stuck close-up that shook on the
+  // stair. Turning instead keeps the camera on the line the clearance test has
+  // already found free, so there is no corner to cut.
+  if (snap) S.camYawView = S.camYaw;
+  else {
+    const dView = ((S.camYaw - S.camYawView + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    S.camYawView += dView * (1 - Math.exp(-10 * dt));
+  }
+  const viewYaw = S.camYawView;
   camTarget.set(S.pos.x, S.camFocusY + 0.12, S.pos.z);
   S.camDist += (S.camDistTarget - S.camDist) * (snap ? 1 : 1 - Math.exp(-7 * dt));
   const dist = S.camDist;
@@ -550,34 +611,77 @@ function updateCamera(dt, snap = false) {
   // drifts back to straight-behind once straight-behind is comfortably open.
   // Without that margin the camera used to shuttle between a wall and the open
   // floor beside it every other frame — the "드드드득" shake.
-  const clearHere = clearDistance(S.camYaw + S.camYawOff, dist);
-  const clearStraight = Math.abs(S.camYawOff) > 0.002 ? clearDistance(S.camYaw, dist) : clearHere;
+  const clearHere = clearDistance(viewYaw + S.camYawOff, dist);
   let clear = clearHere;
+  let best = clearHere;
   let bestOff = S.camYawOff;
-  // Staying put is worth a little clearance, and straight-behind is worth a
-  // little more the roomier it gets. Both weigh continuously, so the view only
-  // swings aside when it really buys something and drifts home as a wall is
-  // left behind — no on/off threshold to flip across frame after frame.
-  let best = clearHere + 0.4;
-  const homeBias = 0.4 + Math.min(0.5, Math.max(0, (clearStraight - CAM_BODY) * 0.45));
-  if (clearStraight + homeBias > best) {
-    best = clearStraight + homeBias;
-    bestOff = 0;
-    clear = clearStraight;
-  }
-  if (clear < CAM_BODY) {
-    for (const off of CAM_SCAN) {
-      const c = clearDistance(S.camYaw + off, dist);
-      if (c > best) { best = c; bestOff = off; clear = c; }
-      if (c >= CAM_BODY + 1.1) break;
+  // b27: when the pointed view has no room, look at a fan of directions and score
+  // each on how much room it gives minus how far it turns away from where the
+  // player pointed. The old rule took the *first* direction that was slightly
+  // better, which near the roof stair picked a ray that grazed a veranda post: a
+  // few hundredths of a radian either way flipped the camera between the far spot
+  // and her head, frame after frame. Scoring the whole fan, with the turn as a
+  // cost, keeps it on the direction that is properly clear.
+  // b27: the west stair is a 1.2 m slot — stone cheek on one side, the covered
+  // walk's roof at shoulder height on the other, veranda columns 0.4 m beyond. No
+  // camera direction but along the flight has room, and the general rules spent
+  // the climb flipping between a spot over the veranda and the back of her head.
+  // On the flight the view keeps to the flight: behind her, within a small margin
+  // either side, at the normal distance.
+  const flight = world.onFlight(S.pos.x, S.pos.z, S.pos.y);
+  let clearBack = null;
+  let backOff = 0;
+  if (flight) {
+    const dev = ((S.camYaw + S.camYawOff - S.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    let keep = S.yaw + Math.max(-0.36, Math.min(0.36, dev));
+    let keepClear = clearDistance(keep, dist);
+    // straight down the flight is always the roomiest direction there; take it
+    // whenever the allowed lean away from it would cost the view distance
+    const axisClear = clearDistance(S.yaw, dist);
+    if (axisClear > keepClear + 0.2) { keep = S.yaw; keepClear = axisClear; }
+    bestOff = ((keep - viewYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    clear = keepClear;
+  } else if (clearHere < CAM_BODY) {
+    // staying where the view already is carries a small weight, so a direction
+    // has to buy something real before the view swings away from the pointed one
+    let score = Math.min(clearHere, CAM_BODY + 1) + (Math.abs(S.camYawOff) > 0.002 ? 0.18 : 0.28);
+    for (const off of CAM_FAN) {
+      const c = clearDistance(viewYaw + off, dist);
+      if (c < CAM_TIGHT + 0.2) continue;
+      const sc = Math.min(c, CAM_BODY + 1) - 0.45 * Math.abs(off);
+      if (sc > score) { score = sc; best = c; bestOff = off; clear = c; }
+    }
+    backOff = ((S.yaw - viewYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    if (Math.abs(backOff) > 0.3) {
+      const c = clearDistance(viewYaw + backOff, dist);
+      clearBack = c;
+      const sc = Math.min(c, CAM_BODY + 1) - 0.3 * Math.abs(backOff);
+      if (c >= CAM_TIGHT + 0.2 && sc > score) { score = sc; best = c; bestOff = backOff; clear = c; }
     }
   }
+  const wasJammed = clearHere < CAM_GAP;
+  const offRate = flight ? 14 : (wasJammed ? 20 : 3.4);
   if (snap) S.camYawOff = bestOff;
   else {
-    S.camYawOff += (bestOff - S.camYawOff) * (1 - Math.exp(-3.4 * dt));
+    // b27: a view with no room at all turns out of the way briskly. At the old
+    // 3.4/s the swing took over half a second, and until it got there the lens
+    // sat in the tight fallback half a metre behind her — the sudden close-up
+    // while the stairs were being climbed. A merely crowded side still eases
+    // round, so the ordinary "swing aside by a wall" look is unchanged.
+    // and however brisk, the swing may carry the lens no faster than about
+    // 12 m/s: with the zoom far out a whole radian in one frame is a teleport.
+    const swing = (bestOff - S.camYawOff) * (1 - Math.exp(-offRate * dt));
+    const budget = (0.2 / Math.max(1.5, dist)) * Math.min(2.5, dt * 60);
+    S.camYawOff += Math.max(-budget, Math.min(budget, swing));
     if (Math.abs(S.camYawOff) < 0.002) S.camYawOff = 0;
   }
-  const yaw = S.camYaw + S.camYawOff;
+  const yaw = viewYaw + S.camYawOff;
+
+  // b27: the distance follows the direction the camera has actually reached, not
+  // the one it is on its way to. Taking the clearance of the *target* direction
+  // aimed the lens metres down a ray whose free stretch was half a metre, and the
+  // clamp then snapped it onto the back of her head while the swing caught up.
+  const clearNow = clearDistance(yaw, dist);
 
   // The distance out is smoothed in both directions — pulled in briskly when a
   // wall arrives, let back out gently when it opens — and the lift over a really
@@ -594,17 +698,33 @@ function updateCamera(dt, snap = false) {
     S.camUse += (targetUse - S.camUse) * (1 - Math.exp(-kUse * dt));
   }
   const use = S.camUse;
+  const cosP = Math.cos(S.camPitch);
   // b26: as the room behind runs out the camera climbs over her head (up to
   // about two metres) instead of dropping onto it, so no frame is ever a
   // close-up of her hair.
-  const wantLift = use < CAM_BODY - 0.15 ? Math.min(2.2, (CAM_BODY - use) * 0.78) : 0;
+  // b27: the climb stops under the lowest thing overhead. Beside the roof stair
+  // the covered walk's roof is at head height, so climbing took the lens over its
+  // edge and the slab then hid her; in the lamp hall it climbed into the pierced
+  // brass lamps. Keeping 0.42 m clear of the ceiling under the head and under the
+  // wanted spot leaves the view level and low instead.
+  let wantLift = use < CAM_BODY - 0.15 ? Math.min(2.2, (CAM_BODY - use) * 0.78) : 0;
+  if (wantLift > 0) {
+    const bx = camTarget.x - Math.sin(yaw) * use * cosP;
+    const bz = camTarget.z - Math.cos(yaw) * use * cosP;
+    const ceil = Math.min(
+      world.ceilingAt(S.pos.x, S.pos.z, headY),
+      world.ceilingAt(bx, bz, headY),
+    );
+    const baseY = camTarget.y + Math.sin(S.camPitch) * use + 0.45;
+    if (ceil < 90) wantLift = Math.max(0, Math.min(wantLift, ceil - 0.42 - baseY));
+  }
   S.camLift += (wantLift - S.camLift) * (snap ? 1 : 1 - Math.exp(-6 * dt));
 
-  const cosP = Math.cos(S.camPitch);
+  const cosP2 = Math.cos(S.camPitch);
   camWanted.set(
-    camTarget.x - Math.sin(yaw) * use * cosP,
+    camTarget.x - Math.sin(yaw) * use * cosP2,
     camTarget.y + Math.sin(S.camPitch) * use + 0.45 + S.camLift,
-    camTarget.z - Math.cos(yaw) * use * cosP,
+    camTarget.z - Math.cos(yaw) * use * cosP2,
   );
   const groundHere = world.heightAt(camWanted.x, camWanted.z, camWanted.y);
   camWanted.y = Math.max(camWanted.y, Math.max(groundHere, camTarget.y - 1.0) + 0.45);
@@ -619,14 +739,30 @@ function updateCamera(dt, snap = false) {
   // Foliage is soft: a crown hanging over the wanted spot must not swallow the
   // view. Rather than pulling the camera in (the body distance floor refuses to
   // come closer anyway), it dips under the leaves and keeps the visitor in frame.
+  // b27: …and only where the dip itself is clear. Over the stair the crown of the
+  // garden's banyan hangs just past the flight, and dipping under it dropped the
+  // lens to her shoulder height in the 1.2 m slot between the cheek and the
+  // covered walk, where the clamp then held it against the stone.
   const duck = world.camDuck(camWanted.x, camWanted.y, camWanted.z);
   if (duck < camWanted.y) {
-    camWanted.y = Math.max(duck, groundHere + 0.5, camTarget.y - 0.55);
+    const low = Math.max(duck, groundHere + 0.5, camTarget.y - 0.35);
+    if (low < camWanted.y
+      && !world.camBlocked(camWanted.x, low, camWanted.z, CAM_PAD)
+      && sightlineClear(camTarget.x, camTarget.y, camTarget.z, camWanted.x, low, camWanted.z)) {
+      camWanted.y = low;
+    }
   }
 
-  const k = snap ? 1 : 1 - Math.exp(-10 * dt);
-  camera.position.lerp(camWanted, k);
-  clampCameraToLine();
+  if (window.__camDebugOn) {
+    window.__camDbg = { wanted: camWanted.toArray(), duck, groundHere, yaw, use, lift: S.camLift,
+      off: S.camYawOff, view: S.camYawView, raw: S.camYaw, target: camTarget.toArray(),
+      bestOff, clear, clearHere, clearNow, flight, syaw: S.yaw, backOff, back: clearBack };
+  }
+  // b27: the smoothing lives in the turn, the distance and the lift above, so the
+  // camera is placed on the wanted spot itself every frame (no straight line
+  // between two spots that a post can trap it behind).
+  camera.position.copy(camWanted);
+  if (!flight) clampCameraToLine();
   // b26: when the camera has had to climb over her, aiming at the back of her head
   // turns the frame into floor tiles. The aim rises with the lift, so the view
   // keeps the courtyard and the sky and she sits in the lower part of it.
@@ -1863,9 +1999,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b26';
+window.__build = 'b27';
 window.__courtyard = {
-  build: 'b26', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b27', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
   makeNameTag, attachNameTag, myName, myTag,
 };
@@ -1874,8 +2010,10 @@ window.__courtyard = {
 // GPU can take seconds to present a canvas frame, so screenshots taken through
 // the page compositor go stale; this reads the drawing buffer directly instead.
 window.__sync = () => { applyPose(0.016); updateCamera(0.016, true); };
-// deterministic step for automated route checks (frame-rate independent)
-window.__advance = (seconds, dt = 0.05) => {
+// deterministic step for automated route checks (frame-rate independent).
+// `snap` false steps the camera the way a rendered frame does (springs and all),
+// which is what a shake or a sudden pull-in shows up in.
+window.__advance = (seconds, dt = 0.05, snap = true) => {
   const steps = Math.max(1, Math.round(seconds / dt));
   for (let i = 0; i < steps; i += 1) {
     const t = performance.now() / 1000 + i * dt;
@@ -1888,9 +2026,17 @@ window.__advance = (seconds, dt = 0.05) => {
     updateAura(dt, t);
     world.update(dt, t, camera);
   }
-  if (!S.freeCam) updateCamera(dt, true);
+  if (!S.freeCam) updateCamera(dt, snap);
   return { pos: [S.pos.x, S.pos.z], act: S.act ? S.act.id : null, journey: !!S.journey };
 };
+
+// the camera's own state, for the b27 stair/hall checks
+window.__clearAt = (yaw, dist) => clearDistance(yaw, dist);
+window.__camState = () => ({
+  use: +S.camUse.toFixed(3), lift: +S.camLift.toFixed(3), off: +S.camYawOff.toFixed(3),
+  dist: +S.camDist.toFixed(3), focus: +S.camFocusY.toFixed(3),
+  cam: [+camera.position.x.toFixed(3), +camera.position.y.toFixed(3), +camera.position.z.toFixed(3)],
+});
 
 // An automated camera check: walk a straight line while turning the view and
 // return every simulated frame's camera position, so a shake shows up as a

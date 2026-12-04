@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b26';
-import { repeat } from './textures.js?v=b26';
+import * as THREE from './three.module.js?v=b27';
+import { repeat } from './textures.js?v=b27';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -152,30 +152,36 @@ function rippleNormalCanvas() {
   return c;
 }
 
-// A thin crescent moon, drawn rather than textured: the sun's disc is cut out of
-// a lit one at a slight offset.
+// A thin crescent moon, drawn rather than textured: a lit disc with a second disc
+// taken out of it. b26 left a fat half-lit shape inside a wide glow and hung it in
+// the sky at 5.4° across, so from the roof it read as a white arch behind the
+// place badge rather than a moon. b27 keeps it a clean sliver on a transparent
+// canvas — no disc of haze round it — and the sprite is a quarter the size.
 function srcMoon(canvas, size) {
   const ctx = canvas.getContext('2d');
-  const r = size * 0.34;
+  const r = size * 0.42;                 // the moon's own disc
   const cx = size / 2;
   const cy = size / 2;
-  const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.25);
-  g.addColorStop(0, 'rgba(255,246,226,0.95)');
-  g.addColorStop(0.6, 'rgba(255,236,198,0.55)');
-  g.addColorStop(1, 'rgba(255,226,180,0)');
+  // a very soft bloom, kept inside the disc's own footprint so it cannot read
+  // as a ring or a portal
+  const g = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.06);
+  g.addColorStop(0, 'rgba(255,244,222,0.42)');
+  g.addColorStop(1, 'rgba(255,232,190,0)');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.25, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 1.06, 0, Math.PI * 2);
   ctx.fill();
+  // the lit sliver: the disc, with a slightly smaller disc taken out of it a
+  // little to one side (0.13 r of thickness — a thin crescent, not a half moon)
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
-  ctx.fillStyle = 'rgba(255,248,232,0.98)';
+  ctx.fillStyle = 'rgba(255,249,235,0.99)';
   ctx.fillRect(0, 0, size, size);
   ctx.globalCompositeOperation = 'destination-out';
   ctx.beginPath();
-  ctx.arc(cx - r * 0.52, cy - r * 0.22, r * 1.02, 0, Math.PI * 2);
+  ctx.arc(cx - r * 0.19, cy - r * 0.06, r * 0.97, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -405,19 +411,23 @@ export function buildWorld(scene, T, renderer) {
     srcMoon(c, W);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const dir = new THREE.Vector3(0.26, 0.50, 0.82).normalize();
+    // b27: a small moon, kept clear of the top-centre place badge — it sits about
+    // 25° up and a little east of due north, where the roof terrace's own view
+    // (over the railing to the valley) has open sky beside the badge.
+    const dir = new THREE.Vector3(0.55, 0.34, 0.76).normalize();
     const moon = new THREE.Sprite(new THREE.SpriteMaterial({
       map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.95,
     }));
+    moon.name = 'crescentMoon';
     moon.position.copy(dir).multiplyScalar(360);
-    moon.scale.setScalar(34);
+    moon.scale.setScalar(9.5);
     scene.add(moon);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: T.halo, color: 0xffe9c4, transparent: true, opacity: 0.42,
+      map: T.halo, color: 0xffe9c4, transparent: true, opacity: 0.20,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     }));
     halo.position.copy(dir).multiplyScalar(363);
-    halo.scale.setScalar(112);
+    halo.scale.setScalar(26);
     scene.add(halo);
   }
 
@@ -3609,6 +3619,17 @@ export function buildWorld(scene, T, renderer) {
     return (Math.min(STAIR_STEPS - 1, Math.max(0, i)) + 1) * STAIR_RISE;
   }
 
+  // b27: is the visitor on the west flight? Used by the follow camera, which keeps
+  // to the flight there (see app.js): the 1.2 m slot has no room for any other
+  // direction, and the stair is short enough that the view staying behind her is
+  // what a player expects while climbing.
+  function onFlight(x, z, y = 0) {
+    if (x < STAIR.minX - 0.45 || x > STAIR.maxX + 0.45) return false;
+    if (z < STAIR.zBot - 0.6 || z > STAIR.zTop + 0.25) return false;
+    return y > 0.12 && y < ROOF.y - 0.15;
+  }
+  world.onFlight = onFlight;
+
   function onRoofDeck(x, z) {
     return x > ROOF.runMinX && x < ROOF.runMaxX && z > ROOF.runMinZ && z < ROOF.runMaxZ;
   }
@@ -3644,6 +3665,21 @@ export function buildWorld(scene, T, renderer) {
     { minX: 7.82, maxX: 10.68, minZ: -17.0, maxZ: -1.05, base: 3.02, top: 3.56 },
     { minX: -10.68, maxX: -7.82, minZ: -17.0, maxZ: -1.05, base: 3.02, top: 3.56 },
   ].concat([]);
+
+  // Things that hang over a walkway on a chain: the four pierced brass lamps of
+  // the hall and the pair of bells just inside its door. They are thin enough
+  // that nobody is stopped by them, so they were never colliders — but b26's
+  // "climb over her head" could put the lens *inside* one, and then a lamp a
+  // third of a metre across filled the top of the frame. b27 keeps the camera
+  // below them (ceilingAt) and treats them as solid to it (camBlocked).
+  const CAM_HANGS = [
+    { minX: -2.42, maxX: -1.78, minZ: 2.18, maxZ: 2.82, base: P + 2.33, top: P + 2.92 },
+    { minX: 1.78, maxX: 2.42, minZ: 2.18, maxZ: 2.82, base: P + 2.33, top: P + 2.92 },
+    { minX: -2.42, maxX: -1.78, minZ: 5.38, maxZ: 6.02, base: P + 2.33, top: P + 2.92 },
+    { minX: 1.78, maxX: 2.42, minZ: 5.38, maxZ: 6.02, base: P + 2.33, top: P + 2.92 },
+    { minX: -2.62, maxX: -2.28, minZ: 0.45, maxZ: 0.79, base: 2.30, top: 3.36 },
+    { minX: 2.28, maxX: 2.62, minZ: 0.45, maxZ: 0.79, base: 2.30, top: 3.36 },
+  ];
 
   // Colliders know the slice of air they occupy (`base` … `top`), so a roof
   // balustrade never fences off the lane below it and a knee-high plinth kerb
@@ -3687,7 +3723,12 @@ export function buildWorld(scene, T, renderer) {
       if (c.r < 0.34) continue;
       const dx = x - c.x;
       const dz = z - c.z;
-      const rr = c.r + pad;
+      // b27: a column or a trunk is round and thin. Keeping a full wall's 0.32 m
+      // off every one of them made the whole 1.2 m stair read as walled in — the
+      // posts down its west side sit 0.6 m from the centre line, so every direction
+      // was "blocked" and the view collapsed. Round stone is worth a smaller pad;
+      // the near plane is 0.08, so 0.14 still never clips it.
+      const rr = c.r + Math.min(pad, 0.14);
       if (dx * dx + dz * dz < rr * rr) return true;
     }
     for (const r of CAM_BLOCKS) {
@@ -3705,9 +3746,32 @@ export function buildWorld(scene, T, renderer) {
       if (y > r.top || y < r.base) continue;
       if (x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad) return true;
     }
+    for (const r of CAM_HANGS) {
+      const p = Math.min(pad, 0.30);
+      if (y > r.top || y < r.base) continue;
+      if (x > r.minX - p && x < r.maxX + p && z > r.minZ - p && z < r.maxZ + p) return true;
+    }
     return false;
   }
   world.camBlocked = camBlocked;
+
+  // The lowest mass over a point that the camera must stay under: a roof slab, a
+  // covered walk or a hanging lamp. 99 where the sky is open. The follow camera
+  // caps its climb by this, so it never rises into a roof or a lamp and films the
+  // underside of it while the visitor is hidden below.
+  function ceilingAt(x, z, y = 0) {
+    let low = 99;
+    for (const r of CAM_ROOFS) {
+      if (r.base <= y + 0.35) continue;
+      if (x > r.minX - 0.1 && x < r.maxX + 0.1 && z > r.minZ - 0.1 && z < r.maxZ + 0.1) low = Math.min(low, r.base);
+    }
+    for (const r of CAM_HANGS) {
+      if (r.base <= y + 0.35) continue;
+      if (x > r.minX - 0.06 && x < r.maxX + 0.06 && z > r.minZ - 0.06 && z < r.maxZ + 0.06) low = Math.min(low, r.base);
+    }
+    return low;
+  }
+  world.ceilingAt = ceilingAt;
   world.camRoofs = CAM_ROOFS;
 
   // Where a crown hangs over the wanted camera spot, the camera dips to the

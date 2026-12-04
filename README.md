@@ -92,7 +92,7 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b26`. Module imports carry `?v=b26` so browsers pick up a new version.
+- Build `b27`. Module imports carry `?v=b27` so browsers pick up a new version.
 
 ## The far view (b26)
 
@@ -137,3 +137,68 @@ aside as it did in b25.
   tucked in), and on every bench, cushion and stone seat the hips rest on the
   seat with the knees out past its front edge. Sitting no longer swings the
   camera round to the back of the seat.
+
+## The stair, the hall doorway and the moon (b27)
+
+Three things a real phone recording of b26 showed:
+
+### Climbing the stair
+
+With the view dragged even a little to one side, the flight tore the camera down to
+the back of her head: the covered walk's roof edge sits at shoulder height beside
+the 1.2 m slot, so every direction but straight along the flight read as a wall. The
+old rules answered that by pulling in to 0.95 m and climbing over her head — and the
+climb took the lens over the roof's edge, where the slab then filled the frame. The
+same thing happened in the lamp hall, where the climb ended inside a hanging lamp.
+
+What changed:
+
+- **The lens pad ramps in.** A visitor can stand 0.24 m from a pillar (that is the
+  walking pad), so a camera that demands its full 0.32 m right at her head reads
+  every direction as blocked the moment she comes near one. The pad now starts at
+  her own walking clearance and only reaches 0.32 m a third of a metre out.
+- **Round stone takes a smaller pad** (0.14 m) than a flat wall, so a column 0.6 m
+  off the centre line no longer walls the whole flight in.
+- **On the flight the view keeps to the flight.** The stair is the one place in the
+  grounds with no room in any direction but along the stairs, so the camera stays
+  behind her within about 20° of her heading, at the normal distance. A dragged
+  view eases back to that instead of diving into her head.
+- **The distance follows the direction the camera has actually reached**, not the
+  one it is on its way to — otherwise the lens is aimed metres down a ray whose free
+  stretch is half a metre and the clamp snaps it onto her head.
+- **The climb over her head is capped by the lowest thing overhead** (a roof slab,
+  the covered walk, a hanging lamp), so it can no longer rise into one and film its
+  underside while she is hidden below.
+- **The drag is smoothed as a turn**, and the camera is placed on the wanted spot
+  each frame, so there is no straight line between two spots for a post to trap it
+  behind. A swing is also capped at about 12 m/s of lens travel.
+- Hanging lamps and the hall bells are solid to the camera and count as ceilings.
+
+Measured with the frame-stepped harness (`tools/b27_stair.py`, `b27_hall.py`,
+`b27_lane.py`), climbing and descending the flight in eight view directions at three
+zoom levels: the closest the camera comes to her head is 1.9 m (it was 0.5 m in the
+recording), the lift stays at zero on the way up, and a frame-to-frame lens step that
+used to swing 2–4 m between a far spot and her head is now 0.2–0.9 m. The pool lane
+and the hall interior keep their distance too, with the camera never inside stone and
+never under the floor.
+
+### The hall doorway
+
+Entering past the two door columns is the same story — a column at her shoulder made
+every direction look blocked — and it is fixed by the same three things: the ramp-in
+pad, the smaller pad on round stone, and the capped climb (no more lens inside a
+brass lamp).
+
+### The moon
+
+b26 hung a 5.4°-wide crescent inside a wide glow; at the top of a portrait screen it
+read as a white arch behind the place badge. It is now:
+
+- a clean sliver on a transparent canvas — the glow disc is gone, a thin bloom stays
+  inside the moon's own footprint;
+- a quarter of the size (9.5 world units at 360 m out, about 1.5°);
+- about 20° up and north-east, where the terrace's own view over the railing has
+  open sky beside the badge rather than behind it.
+
+From the roof deck the sliver sits below the "Roof Terrace" badge (screenshots:
+`shots/b27/moon-deck-*-hud.png`).

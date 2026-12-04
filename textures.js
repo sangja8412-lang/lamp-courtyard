@@ -1,4 +1,4 @@
-import * as THREE from './three.module.js?v=b26';
+import * as THREE from './three.module.js?v=b27';
 
 /* ------------------------------------------------------------------ *
  *  Lamp Courtyard — procedural canvas textures (drawn at runtime, no image files)
