@@ -87,4 +87,8 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b20`. Module imports carry `?v=b20` so browsers pick up a new version.
+- Build `b21`. Module imports carry `?v=b21` so browsers pick up a new version.
+- Sitting poses: on the floor or a mat she settles cross-legged (knees low, shins
+  tucked in), and on every bench, cushion and stone seat the hips rest on the
+  seat with the knees out past its front edge. Sitting no longer swings the
+  camera round to the back of the seat.

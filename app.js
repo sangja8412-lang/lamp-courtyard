@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b20';
-import { createTextures } from './textures.js?v=b20';
-import { buildWorld } from './world.js?v=b20';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b20';
-import { AudioEngine } from './audio.js?v=b20';
+import * as THREE from './three.module.js?v=b21';
+import { createTextures } from './textures.js?v=b21';
+import { buildWorld } from './world.js?v=b21';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b21';
+import { AudioEngine } from './audio.js?v=b21';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -598,6 +598,20 @@ function applyPose(dt) {
 
   if (S.sitting) target.sit = 1;
 
+  // Sitting hands: quiet in the lap on the floor (both palms low in front of the
+  // belly, the meditation mudra), resting on the thighs on a bench. The arms are
+  // short, so the hands stay low rather than reaching for the knees.
+  if (S.sitting) {
+    const floorSit = S.sitting.style === 'floor';
+    target.armR = -0.20;
+    target.armL = -0.20;
+    target.armRz = 0.06 + (floorSit ? 0.32 : 0.16);
+    target.armLz = -0.06 - (floorSit ? 0.32 : 0.16);
+    target.elbowR = floorSit ? 0.12 : 0.08;
+    target.elbowL = floorSit ? 0.12 : 0.08;
+    target.spineX -= floorSit ? 0.02 : 0.01;
+  }
+
   const k = 1 - Math.exp(-12 * dt);
   for (const key of Object.keys(P)) {
     if (key === 'legs') continue;
@@ -613,18 +627,25 @@ function applyPose(dt) {
   const swingL = legSwing;
   const swingR = -legSwing;
 
-  const hipSwingL = swingL * (1 - sit) + sitBench * 1.38 + sitLotus * 1.46;
-  const hipSwingR = swingR * (1 - sit) + sitBench * 1.38 + sitLotus * 1.46;
-  const kneeBendL = Math.max(0, -Math.sin(phase)) * 0.9 * walk * (1 - sit) + sitBench * 1.5 + sitLotus * 2.15 + crouch * 1.15;
-  const kneeBendR = Math.max(0, Math.sin(phase)) * 0.9 * walk * (1 - sit) + sitBench * 1.5 + sitLotus * 2.15 + crouch * 1.15;
-  const splay = sitLotus * 1.15;
+  // Cross-legged sitting on the floor / a mat: the thigh turns OUT to the side
+  // (a little twist at the hip on top of the splay) and only slightly forward,
+  // then the knee folds so the shin tucks back in across the floor in front of
+  // the body. The old pose threw the thigh forward and straight out at once,
+  // which spread the knees wide and pointed the shins outward like a crouching
+  // frog. On a bench the thigh lies forward along the seat and the shin hangs.
+  const lotusTwist = sitLotus * 0.64;
+  const hipSwingL = swingL * (1 - sit) + sitBench * 1.40 + sitLotus * 1.25;
+  const hipSwingR = swingR * (1 - sit) + sitBench * 1.40 + sitLotus * 1.25;
+  const kneeBendL = Math.max(0, -Math.sin(phase)) * 0.9 * walk * (1 - sit) + sitBench * 1.40 + sitLotus * 2.54 + crouch * 1.15;
+  const kneeBendR = Math.max(0, Math.sin(phase)) * 0.9 * walk * (1 - sit) + sitBench * 1.40 + sitLotus * 2.54 + crouch * 1.15;
+  const splay = sitLotus * 1.15 + sitBench * 0.05;
 
-  visitor.legs.L.hip.rotation.x = hipSwingL + crouch * 0.5;
-  visitor.legs.R.hip.rotation.x = hipSwingR + crouch * 0.5;
+  visitor.legs.L.hip.rotation.set(hipSwingL + crouch * 0.5, lotusTwist, 0.02 - splay);
+  visitor.legs.R.hip.rotation.set(hipSwingR + crouch * 0.5, -lotusTwist, -0.02 + splay);
   visitor.legs.L.knee.rotation.x = -kneeBendL;
   visitor.legs.R.knee.rotation.x = -kneeBendR;
-  visitor.legs.L.hip.rotation.z = 0.02 - splay;
-  visitor.legs.R.hip.rotation.z = -0.02 + splay;
+  visitor.legs.L.knee.rotation.y = 0;
+  visitor.legs.R.knee.rotation.y = 0;
 
   visitor.arms.R.shoulder.rotation.x = -P.armR; // stored as a negative swing; the rig faces -z
   visitor.arms.L.shoulder.rotation.x = -P.armL;
@@ -636,6 +657,14 @@ function applyPose(dt) {
   visitor.spine.rotation.x = P.spineX;
   visitor.headPivot.rotation.x = P.headX;
   visitor.headPivot.rotation.y = P.headY;
+
+  // The tunic spreads a little wider and settles lower over the crossed legs on
+  // the floor; on a seat it hangs as it does when she stands, over the seat's
+  // front edge.
+  const skirtSquash = 1 - sitLotus * 0.12;
+  const skirtSpread = 1 + sitLotus * 0.10;
+  visitor.skirt.scale.set(skirtSpread, skirtSquash, skirtSpread);
+  visitor.skirt.position.y = -sitLotus * 0.01;
 
   // hip height: standing, crouching, or sitting on a seat
   const hipDrop = crouch * 0.16;
@@ -914,6 +943,7 @@ function beginAction(target) {
   if (st.seat) {
     const seat = st.seat;
     sitOn({
+      ...seat,
       x: seat.x, z: seat.z, seatY: seat.y, yaw: seat.yaw ?? 0, camYaw: seat.camYaw,
       style: seat.style || 'bench', stand: st.stand, spot: seat.spot || 'bench',
     });
@@ -974,12 +1004,32 @@ function leaveSeat() {
 }
 
 function sitOn(seat) {
-  S.sitting = { ...seat };
-  S.pos.x = seat.x;
-  S.pos.z = seat.z;
-  S.pos.y = seat.seatY;
+  const isFloor = seat.style === 'floor';
+  // Where a body actually rests: the hips sit ON the seat surface (a thigh's
+  // thickness above the top face), and a little forward of the seat's centre so
+  // the knees come out past the front edge and the shins hang outside it. With
+  // the pelvis exactly at the top face and at its centre, the thighs lived
+  // inside the slab and only the shoes poked out below.
+  const front = seat.front ?? (isFloor ? 0 : 0.12);
+  const lift = seat.lift ?? (isFloor ? 0 : 0.075);
+  const yaw = seat.yaw ?? 0;
+  const seated = {
+    ...seat,
+    yaw,
+    seatY: seat.seatY + lift,
+    x: seat.x + Math.sin(yaw) * front,
+    z: seat.z + Math.cos(yaw) * front,
+    seatX: seat.x,
+    seatZ: seat.z,
+  };
+  S.sitting = seated;
+  S.pos.x = seated.x;
+  S.pos.z = seated.z;
+  S.pos.y = seated.seatY;
+  S.yaw = yaw;
   S.vel.set(0, 0, 0);
-  S.camYaw = seat.camYaw ?? seat.yaw;
+  // the view stays where the player left it — sitting must not swing the camera
+  // round behind the seat (that snap was the "휙" on every sit)
   S.camYawOff = 0;
   if (seat.dist) setCamDist(seat.dist, true);
   S.act = { id: 'sit', t: 0, dur: 0.8, label: 'Sitting down' };
@@ -1003,7 +1053,7 @@ function sitHere() {
   if (S.act || S.journey) return;
   const ground = world.heightAt(S.pos.x, S.pos.z);
   sitOn({
-    x: S.pos.x, z: S.pos.z, seatY: ground + 0.26, yaw: S.yaw, camYaw: S.camYaw,
+    x: S.pos.x, z: S.pos.z, seatY: ground + 0.23, yaw: S.yaw, camYaw: S.camYaw,
     style: 'floor', stand: { x: S.pos.x, z: S.pos.z }, spot: 'floor',
   });
 }
@@ -1292,9 +1342,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b20';
+window.__build = 'b21';
 window.__courtyard = {
-  build: 'b20', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b21', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS,
 };
 

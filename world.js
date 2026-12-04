@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b20';
-import { repeat } from './textures.js?v=b20';
+import * as THREE from './three.module.js?v=b21';
+import { repeat } from './textures.js?v=b21';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -2860,7 +2860,7 @@ export function buildWorld(scene, T, renderer) {
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.64), M.carvedDeep);
     shelf.position.set(x, floorY + 0.9, z);
     scene.add(shelf);
-    circle(x, z, 0.42, floorY + 1.1);
+    circle(x, z, 0.52, floorY + 1.1);
     const burner = lathe([[0.15, 0], [0.18, 0.05], [0.12, 0.14], [0.05, 0.2]], 12, M.brass, { x, y: floorY + 0.94, z });
     scene.add(burner);
     const ash = new THREE.Mesh(new THREE.CircleGeometry(0.14, 14), std({ color: 0x6e6660, roughness: 1 }));
@@ -2927,7 +2927,7 @@ export function buildWorld(scene, T, renderer) {
     pile.visible = false;
     scene.add(pile);
     devices.piles[id] = pile;
-    circle(x, z, 0.42, FLOOR + 0.7);
+    circle(x, z, 0.52, FLOOR + 0.7);
   }
   buildOfferTable('offerW', -4.85, 6.7);
   buildOfferTable('offerE', 4.85, 6.7);
@@ -3346,7 +3346,7 @@ export function buildWorld(scene, T, renderer) {
     gardenSeat: {
       action: 'sit', label: 'Sit among the flowers',
       stand: { x: -11.2, z: 7.1 }, look: { x: -11.2, z: 6.05, y: 0.6 }, radius: 1.5,
-      seat: { x: -11.2, z: 6.05, y: 0.53, yaw: Math.PI, camYaw: Math.PI, spot: 'bench' },
+      seat: { x: -11.2, z: 6.05, y: 0.54, yaw: Math.PI, camYaw: Math.PI, front: 0.26, spot: 'bench' },
     },
 
     /* ---- the prayer walk ---- */
@@ -3389,7 +3389,7 @@ export function buildWorld(scene, T, renderer) {
     hillseat: {
       action: 'sit', label: 'Sit on the hill seat',
       stand: { x: -5.2, z: 15.45 }, look: { x: -5.2, z: 23, y: 2.7 }, radius: 1.8,
-      seat: { x: -5.2, z: 16.35, y: 1.86, yaw: 0, style: 'bench', spot: 'hillseat' },
+      seat: { x: -5.2, z: 16.35, y: 1.81, yaw: 0, style: 'bench', front: 0.26, spot: 'hillseat' },
     },
     seatTerr: {
       action: 'sit', label: 'Sit on the terrace bench',
@@ -3407,7 +3407,7 @@ export function buildWorld(scene, T, renderer) {
       stand: { x: side * 1.85, z: m.z },
       look: { x: 0, z: 9.2, y: 1.2 },
       radius: 1.5,
-      seat: { x: m.x, z: m.z, y: 0.62, yaw: 0, camYaw: 0, dist: 4.6, style: 'floor', spot: 'mat' },
+      seat: { x: m.x, z: m.z, y: 0.65, yaw: 0, camYaw: 0, dist: 4.6, style: 'floor', spot: 'mat' },
     };
   });
   // every station knows its own key, so the actions can carry per-object state
