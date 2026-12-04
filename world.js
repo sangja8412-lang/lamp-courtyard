@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b25';
-import { repeat } from './textures.js?v=b25';
+import * as THREE from './three.module.js?v=b26';
+import { repeat } from './textures.js?v=b26';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -152,6 +152,34 @@ function rippleNormalCanvas() {
   return c;
 }
 
+// A thin crescent moon, drawn rather than textured: the sun's disc is cut out of
+// a lit one at a slight offset.
+function srcMoon(canvas, size) {
+  const ctx = canvas.getContext('2d');
+  const r = size * 0.34;
+  const cx = size / 2;
+  const cy = size / 2;
+  const g = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 1.25);
+  g.addColorStop(0, 'rgba(255,246,226,0.95)');
+  g.addColorStop(0.6, 'rgba(255,236,198,0.55)');
+  g.addColorStop(1, 'rgba(255,226,180,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 1.25, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,248,232,0.98)';
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.52, cy - r * 0.22, r * 1.02, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 /* --------------------------------- world ---------------------------------- */
 
 export function buildWorld(scene, T, renderer) {
@@ -170,8 +198,12 @@ export function buildWorld(scene, T, renderer) {
   // the obstacle reaches; `base` is where it starts (a roof balustrade lives at
   // 4.45 … 5.45 and must not fence off the lane underneath). Nav walking reads
   // both against the visitor's feet, the camera reads both against its lens.
-  const circle = (x, z, r, top = 99, base = 0) => world.colliders.circles.push({ x, z, r, top, base });
-  const rect = (minX, maxX, minZ, maxZ, top = 99, base = 0) => world.colliders.rects.push({ minX, maxX, minZ, maxZ, top, base });
+  // `cam: false` marks something the visitor is stopped by but the camera should
+  // simply see over: a waist-high balustrade or a raking stair cheek. b25 let
+  // every walkway collider drag the camera in, so standing beside the roof rail
+  // or on the stair pulled the view into the back of her head.
+  const circle = (x, z, r, top = 99, base = 0, opts) => world.colliders.circles.push({ x, z, r, top, base, ...opts });
+  const rect = (minX, maxX, minZ, maxZ, top = 99, base = 0, opts) => world.colliders.rects.push({ minX, maxX, minZ, maxZ, top, base, ...opts });
 
   // A footprint for something that stands turned on the spot. The nav only knows
   // axis-aligned rects, so a bench turned a quarter turn must swap its sides —
@@ -185,6 +217,10 @@ export function buildWorld(scene, T, renderer) {
     const hz = (len * s + depth * c) / 2;
     rect(x - hx, x + hx, z - hz, z + hz, top);
   };
+
+  // Solid masses that are only solid to the camera, collected as the world is
+  // built (the shikhara's tapering tiers). They join CAM_ROOFS below.
+  const CAM_BLOCKS = [];
 
   // A rock or a boulder is a rounded solid: one circle round its footprint is
   // enough, and its height lets the camera pass over the top of it. A rock that
@@ -254,7 +290,10 @@ export function buildWorld(scene, T, renderer) {
 
   /* --------------------------------- sky ---------------------------------- */
 
+  // Where the sun sits: low, a little west of north, so it looks down the valley
+  // from the roof terrace and the hill terrace and sets behind the far peaks.
   const SUN_DIR = new THREE.Vector3(-0.36, 0.115, 0.93).normalize();
+  const SUN_AZ = Math.atan2(SUN_DIR.x, SUN_DIR.z);
 
   const skyGeo = new THREE.SphereGeometry(420, 40, 26);
   const skyMat = new THREE.ShaderMaterial({
@@ -262,10 +301,12 @@ export function buildWorld(scene, T, renderer) {
     depthWrite: false,
     fog: false,
     uniforms: {
-      uZenith: { value: new THREE.Color(0x131532) },
-      uMid: { value: new THREE.Color(0x58406f) },
-      uHorizon: { value: new THREE.Color(0xeb9b64) },
-      uHaze: { value: new THREE.Color(0xf3b184) },
+      uZenith: { value: new THREE.Color(0x0c0f2c) },
+      uHigh: { value: new THREE.Color(0x33255c) },
+      uMid: { value: new THREE.Color(0x7c4a78) },
+      uHorizon: { value: new THREE.Color(0xf2a06a) },
+      uRose: { value: new THREE.Color(0xff8f8a) },
+      uHaze: { value: new THREE.Color(0xffd0a0) },
       uSunDir: { value: SUN_DIR },
       uSunColor: { value: new THREE.Color(0xffd6a0) },
     },
@@ -277,18 +318,24 @@ export function buildWorld(scene, T, renderer) {
       }`,
     fragmentShader: /* glsl */`
       varying vec3 vDir;
-      uniform vec3 uZenith, uMid, uHorizon, uHaze, uSunDir, uSunColor;
+      uniform vec3 uZenith, uHigh, uMid, uHorizon, uRose, uHaze, uSunDir, uSunColor;
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, -0.2, 1.0);
-        vec3 col = mix(uHorizon, uMid, smoothstep(-0.02, 0.30, h));
-        col = mix(col, uZenith, smoothstep(0.22, 0.92, h));
+        // b26: five stops instead of three — a rose-gold belt on the horizon,
+        // plum in the middle, and a deep indigo crown so the stars have somewhere
+        // dark to sit.
+        vec3 col = mix(uHorizon, uMid, smoothstep(-0.02, 0.24, h));
+        col = mix(col, uHigh, smoothstep(0.18, 0.60, h));
+        col = mix(col, uZenith, smoothstep(0.52, 0.98, h));
+        float belt = exp(-pow((h - 0.035) * 10.0, 2.0));
+        col = mix(col, uRose, belt * 0.42);
+        float low = exp(-pow((h - 0.004) * 26.0, 2.0));
+        col = mix(col, uHaze, low * 0.35);
         float sun = max(dot(d, normalize(uSunDir)), 0.0);
         col += uSunColor * pow(sun, 500.0) * 2.6;
-        col += uSunColor * pow(sun, 16.0) * 0.22;
-        col += vec3(1.0, 0.55, 0.3) * pow(sun, 3.0) * 0.035;
-        float belt = exp(-pow((h - 0.015) * 16.0, 2.0));
-        col += uHaze * belt * 0.28;
+        col += uSunColor * pow(sun, 16.0) * 0.26;
+        col += vec3(1.0, 0.52, 0.30) * pow(sun, 3.0) * 0.05;
         // the colours above are authored in sRGB (and stored linear by THREE.Color):
         // encode once for the display so the sky keeps its painted look
         col = pow(clamp(col, 0.0, 1.0), vec3(0.4545));
@@ -299,150 +346,598 @@ export function buildWorld(scene, T, renderer) {
   sky.frustumCulled = false;
   scene.add(sky);
 
-  // stars — a soft dust of them, brightest overhead
+  // stars — a pale dust of them, brightest overhead and slowly breathing
+  let starField = null;
   {
-    const count = 420;
+    const count = 900;
     const pos = new Float32Array(count * 3);
     const size = new Float32Array(count);
+    const phase = new Float32Array(count);
     for (let i = 0; i < count; i += 1) {
       const a = rand() * Math.PI * 2;
-      const el = Math.asin(0.08 + rand() * 0.92);
+      const el = Math.asin(0.10 + rand() * 0.90);
       const r = 380;
       pos[i * 3] = Math.cos(a) * Math.cos(el) * r;
       pos[i * 3 + 1] = Math.sin(el) * r;
       pos[i * 3 + 2] = Math.sin(a) * Math.cos(el) * r;
-      size[i] = 0.6 + rand() * 1.6;
+      size[i] = 0.6 + Math.pow(rand(), 3) * 3.2;
+      phase[i] = rand() * 6.283;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false,
-      uniforms: { uTex: { value: T.dust }, uOpacity: { value: 0.85 } },
+      uniforms: { uTex: { value: T.dust }, uOpacity: { value: 0.9 }, uTime: { value: 0 } },
       vertexShader: /* glsl */`
         attribute float aSize;
+        attribute float aPhase;
+        uniform float uTime;
         varying float vFade;
+        varying float vTwinkle;
         void main() {
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vFade = smoothstep(-0.05, 0.6, normalize(position).y);
-          gl_PointSize = aSize * 2.2;
+          vFade = smoothstep(0.02, 0.55, normalize(position).y);
+          vTwinkle = 0.62 + 0.38 * sin(uTime * 0.9 + aPhase * 3.1) * sin(uTime * 0.37 + aPhase);
+          gl_PointSize = aSize * 2.4;
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */`
         uniform sampler2D uTex; uniform float uOpacity;
         varying float vFade;
+        varying float vTwinkle;
         void main() {
           vec4 c = texture2D(uTex, gl_PointCoord);
-          gl_FragColor = vec4(vec3(1.0, 0.94, 0.86), c.a * vFade * uOpacity);
+          gl_FragColor = vec4(vec3(1.0, 0.95, 0.90), c.a * vFade * uOpacity * vTwinkle);
         }`,
     });
     const stars = new THREE.Points(geo, mat);
     stars.frustumCulled = false;
     scene.add(stars);
+    starField = mat;
   }
 
-  // a band of thin dusk cloud low on the horizon
+  // the thin crescent moon, high over the north-east, with a soft halo round it
   {
-    const W = 1024;
-    const H = 256;
+    const W = 256;
     const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const ctx = c.getContext('2d');
-    ctx.clearRect(0, 0, W, H);
-    for (let i = 0; i < 46; i += 1) {
-      const y = H * (0.28 + Math.pow(rand(), 1.6) * 0.62);
-      const x = rand() * W;
-      const w = 80 + rand() * 320;
-      const h = 3 + rand() * 12;
-      const g = ctx.createLinearGradient(0, y - h, 0, y + h);
-      const warm = rand() < 0.55;
-      g.addColorStop(0, 'rgba(0,0,0,0)');
-      g.addColorStop(0.5, warm ? 'rgba(255,186,140,0.20)' : 'rgba(120,96,150,0.18)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(x, y, w / 2, h, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    srcMoon(c, W);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    const band = new THREE.Mesh(
-      new THREE.CylinderGeometry(360, 360, 120, 48, 1, true),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false, opacity: 0.85 }),
-    );
-    band.position.y = 34;
-    scene.add(band);
+    const dir = new THREE.Vector3(0.26, 0.50, 0.82).normalize();
+    const moon = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.95,
+    }));
+    moon.position.copy(dir).multiplyScalar(360);
+    moon.scale.setScalar(34);
+    scene.add(moon);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: T.halo, color: 0xffe9c4, transparent: true, opacity: 0.42,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    }));
+    halo.position.copy(dir).multiplyScalar(363);
+    halo.scale.setScalar(112);
+    scene.add(halo);
   }
 
-  /* -------------------------------- ridges -------------------------------- */
+  // a band of thin dusk cloud low on the horizon, and a second, higher veil
+  {
+    const makeCloudBand = (opacity, warmAmount, height, radius, y) => {
+      const W = 1024;
+      const H = 256;
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, W, H);
+      for (let i = 0; i < 46; i += 1) {
+        const yy = H * (0.24 + Math.pow(rand(), 1.6) * 0.66);
+        const x = rand() * W;
+        const w = 90 + rand() * 340;
+        const h = 3 + rand() * 13;
+        const g = ctx.createLinearGradient(0, yy - h, 0, yy + h);
+        const warm = rand() < 0.55 + warmAmount;
+        g.addColorStop(0, 'rgba(0,0,0,0)');
+        g.addColorStop(0.5, warm ? 'rgba(255,178,140,0.22)' : 'rgba(132,102,164,0.18)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(x, yy, w / 2, h, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, height, 48, 1, true),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false, opacity }),
+      );
+      band.position.y = y;
+      scene.add(band);
+    };
+    makeCloudBand(0.62, 0.0, 96, 360, 40);
+    makeCloudBand(0.3, -0.25, 170, 340, 104);
+  }
+
+  /* ------------------------------- far scenery ----------------------------- *
+   * b26: the horizon was five smooth purple humps. It is now the sacred valley
+   * the terrace was always meant to look out over: three ranges of jagged peaks
+   * with snow on the far ones, bands of warm haze between them, a river with the
+   * sunset on it, lamps along its banks, and gopurams standing on the far shore.
+   * Everything out here is unlit MeshBasicMaterial with a handful of draw calls,
+   * so the phone pays almost nothing for it.
+   */
 
   scene.fog = new THREE.FogExp2(0x6f5870, 0.0125);
 
-  function ridgeRing(radius, height, color, seed, segments = 220) {
-    let s = seed;
+  // Every point light out here is drawn at a real size in metres, so it has to
+  // know how many pixels a metre covers: `pointScale` is filled in each frame
+  // from the canvas height and the camera's field of view.
+  const pointScale = { value: 700 };
+
+  const SUN_HORIZON = new THREE.Color(0xffc287);
+  const ROSE = new THREE.Color(0xff9d8e);
+
+  // One range of peaks: a ring of triangles with a jagged crest. Each summit is
+  // a triangular shoulder, so the outline breaks like rock instead of rolling
+  // like a hill; the crest catches the sunset on the side the sun is on, and the
+  // highest ranges carry a little snow.
+  function sacredRidge({ radius, height, seed, peaks = 9, base, crest, warm = 0.55, snow = 0 }) {
+    let s = seed >>> 0;
     const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-    const heights = [];
-    for (let i = 0; i < segments; i += 1) {
-      const t = i / segments;
-      const h = 0.30 * Math.sin(t * Math.PI * 2 * 2 + seed) + 0.16 * Math.sin(t * Math.PI * 2 * 5 + seed * 2)
-        + 0.07 * Math.sin(t * Math.PI * 2 * 9 + seed * 3) + 0.02 * (r() - 0.5);
-      heights.push(Math.max(0.22, 0.62 + h * 0.5));
+    const segs = 420;
+    const summits = [];
+    // Summits all the way round, unevenly spaced and unevenly tall: a range has
+    // to be jagged wherever the eye happens to land on it, not one peak and a
+    // mile of flat shoulder either side.
+    let at = 0;
+    for (let i = 0; i < peaks; i += 1) {
+      at += (Math.PI * 2 / peaks) * (0.52 + r() * 0.96);
+      const a = at % (Math.PI * 2);
+      const h = 0.24 + Math.pow(r(), 1.2) * 0.62;
+      summits.push({ a, w: 0.018 + r() * 0.030, h });
+      // a lower shoulder beside every summit, so the range reads as folded rock
+      // with saddles instead of a row of witch hats
+      summits.push({ a: a + (0.03 + r() * 0.05) * (r() < 0.5 ? -1 : 1), w: 0.034 + r() * 0.045, h: h * (0.46 + r() * 0.26) });
     }
-    const geo = new THREE.BufferGeometry();
+    // Concave flanks that meet in a sharp summit, with a broad shoulder under
+    // each: that is what makes a range of rock rather than a row of dunes.
+    // `ang` is the ring angle in radians (the summits are stored the same way —
+    // the first pass mixed radians with a 0..1 parameter and every summit came
+    // out 40 degrees wide, which is why the ranges looked like sheet metal).
+    const profile = (ang) => {
+      let m = 0;
+      for (const p of summits) {
+        let d = Math.abs(ang - p.a);
+        if (d > Math.PI) d = Math.PI * 2 - d;
+        const k = 1 - d / (p.w * Math.PI * 2);
+        if (k <= 0) continue;
+        const peak = p.h * Math.pow(k, 1.5);
+        if (peak > m) m = peak;
+        const shoulder = p.h * 0.40 * Math.pow(k, 0.95);
+        if (shoulder > m) m = shoulder;
+      }
+      // a low, rolling base so no sky shows between the summits
+      const soft = 0.16 + 0.06 * Math.sin(ang * 3 + seed)
+        + 0.035 * Math.sin(ang * 7 + seed * 2);
+      return Math.max(soft * 0.40, m + soft * 0.22);
+    };
     const verts = [];
-    const colors = [];
-    const base = new THREE.Color(color);
-    const shade = base.clone().multiplyScalar(0.86);
-    for (let i = 0; i < segments; i += 1) {
-      const a0 = (i / segments) * Math.PI * 2;
-      const a1 = ((i + 1) / segments) * Math.PI * 2;
-      const h0 = heights[i] * height;
-      const h1 = heights[(i + 1) % segments] * height;
+    const cols = [];
+    // The ranges are silhouettes: the rock is darker than the sky at every
+    // height, and only the very crest takes the sunset. (b26 first pass let the
+    // warm mix run to nearly full sun colour, and the far range read as a pale
+    // wall instead of a mountain.)
+    const cBase = new THREE.Color(base);
+    const cCrest = new THREE.Color(crest);
+    const cWarm = new THREE.Color(0xc08068);
+    const cSnow = new THREE.Color(0xd9b8b0);
+    const top = new THREE.Color();
+    const bottom = new THREE.Color();
+    const mid = new THREE.Color();
+    for (let i = 0; i < segs; i += 1) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const h0 = profile(a0) * height;
+      const h1 = profile(a1) * height;
       const x0 = Math.sin(a0) * radius, z0 = Math.cos(a0) * radius;
       const x1 = Math.sin(a1) * radius, z1 = Math.cos(a1) * radius;
-      // a thin quad strip from the ground to the crest
-      verts.push(x0, -2, z0, x1, -2, z1, x1, h1, z1);
-      verts.push(x0, -2, z0, x1, h1, z1, x0, h0, z0);
-      colors.push(shade.r, shade.g, shade.b, shade.r, shade.g, shade.b, base.r, base.g, base.b);
-      colors.push(shade.r, shade.g, shade.b, base.r, base.g, base.b, base.r, base.g, base.b);
+      const face0 = 0.5 + 0.5 * Math.cos(a0 - SUN_AZ);
+      const face1 = 0.5 + 0.5 * Math.cos(a1 - SUN_AZ);
+      const lift0 = Math.min(1, h0 / height);
+      const lift1 = Math.min(1, h1 / height);
+      top.copy(cCrest).lerp(cWarm, Math.min(1, warm * face0 * lift0 * lift0 * 1.15));
+      if (snow > 0) top.lerp(cSnow, snow * Math.max(0, lift0 - 0.58) * 1.6);
+      bottom.copy(cBase);
+      mid.copy(cBase).lerp(cCrest, 0.55 + 0.30 * warm);
+      verts.push(x0, -3, z0, x1, -3, z1, x1, h1, z1);
+      cols.push(bottom.r, bottom.g, bottom.b, bottom.r, bottom.g, bottom.b, top.r, top.g, top.b);
+      top.copy(cCrest).lerp(cWarm, Math.min(1, warm * face1 * lift1 * lift1 * 1.15));
+      if (snow > 0) top.lerp(cSnow, snow * Math.max(0, lift1 - 0.58) * 1.6);
+      verts.push(x0, -3, z0, x1, h1, z1, x0, h0, z0);
+      cols.push(bottom.r, bottom.g, bottom.b, top.r, top.g, top.b, top.r, top.g, top.b);
     }
+    const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
     mesh.renderOrder = -5;
     return mesh;
   }
 
-  // farther ridges are hazier and lighter — the layered look from the terrace
-  scene.add(ridgeRing(230, 30, 0xa4798a, 2));
-  scene.add(ridgeRing(175, 24, 0x7f5a6e, 9));
-  scene.add(ridgeRing(132, 17, 0x5c4460, 17));
-  scene.add(ridgeRing(98, 11, 0x42334e, 23));
-  scene.add(ridgeRing(70, 6.5, 0x31283c, 31));
+  // near shades first, then the three sacred ranges, each lighter and hazier.
+  // They stand tall on purpose: a range 130 m off that only rises 20 m reads as a
+  // stripe, while 45 m of rock against this vestibule of sky reads as a mountain.
+  scene.add(sacredRidge({ radius: 96, height: 19, seed: 31, peaks: 12, base: 0x221c31, crest: 0x322946, warm: 0.32 }));
+  scene.add(sacredRidge({ radius: 130, height: 32, seed: 23, peaks: 13, base: 0x281f3a, crest: 0x413455, warm: 0.44 }));
+  scene.add(sacredRidge({ radius: 178, height: 48, seed: 17, peaks: 14, base: 0x32264a, crest: 0x57416b, warm: 0.52, snow: 0.14 }));
+  scene.add(sacredRidge({ radius: 236, height: 64, seed: 9, peaks: 15, base: 0x3c2d54, crest: 0x6d5379, warm: 0.60, snow: 0.26 }));
+  scene.add(sacredRidge({ radius: 306, height: 82, seed: 2, peaks: 16, base: 0x463460, crest: 0x806486, warm: 0.66, snow: 0.36 }));
 
-  // the valley beyond the terrace: a dark floor and a band of low haze
+  // Bands of warm haze caught between the ranges: a cylinder of soft light stood
+  // just in front of each range, so the crest of the one behind rises out of it.
+  function hazeBand(radius, bottom, height, color, opacity) {
+    const H = 64;
+    const c = document.createElement('canvas');
+    c.width = 8; c.height = H;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, H, 0, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.42, 'rgba(255,255,255,0.55)');
+    g.addColorStop(0.72, 'rgba(255,255,255,0.22)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 8, H);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, height, 40, 1, true),
+      new THREE.MeshBasicMaterial({
+        map: tex, color, transparent: true, opacity, depthWrite: false,
+        side: THREE.BackSide, fog: false, blending: THREE.AdditiveBlending,
+      }),
+    );
+    mesh.position.y = bottom + height / 2;
+    mesh.renderOrder = -4;
+    return mesh;
+  }
+  scene.add(hazeBand(88, 0.4, 7, 0xffb98a, 0.13));
+  scene.add(hazeBand(126, 1.2, 11, 0xffa88a, 0.11));
+  scene.add(hazeBand(176, 2.4, 16, 0xff9f96, 0.09));
+  scene.add(hazeBand(236, 5.0, 22, 0xffb2a2, 0.07));
+
+  // the valley floor: the near bank, then the broad river, then the far bank
+  const VALLEY_Y = 0.0;
   {
-    const valley = new THREE.Mesh(new THREE.PlaneGeometry(320, 160), new THREE.MeshBasicMaterial({ color: 0x262738, fog: true }));
-    valley.rotation.x = -Math.PI / 2;
-    valley.position.set(0, 0.01, 102);
-    valley.receiveShadow = false;
-    scene.add(valley);
-    const haze = new THREE.Mesh(new THREE.PlaneGeometry(320, 16), new THREE.MeshBasicMaterial({ color: 0x9c7a92, transparent: true, opacity: 0.12, depthWrite: false, fog: false }));
-    haze.position.set(0, 7, 66);
-    scene.add(haze);
+    const bank = new THREE.Mesh(new THREE.PlaneGeometry(400, 22), new THREE.MeshBasicMaterial({ color: 0x2c2540, fog: true }));
+    bank.rotation.x = -Math.PI / 2;
+    bank.position.set(0, VALLEY_Y + 0.01, 28);
+    scene.add(bank);
+    const farBank = new THREE.Mesh(new THREE.PlaneGeometry(400, 26), new THREE.MeshBasicMaterial({ color: 0x2f2744, fog: true }));
+    farBank.rotation.x = -Math.PI / 2;
+    farBank.position.set(0, VALLEY_Y + 0.01, 84);
+    scene.add(farBank);
+  }
+
+  // ---- the sacred river: a wide band of water with the sunset broken on it ----
+  let riverMat = null;
+  const riverBank = (x) => 53.0 + Math.sin(x * 0.021) * 3.6 + Math.sin(x * 0.0074 + 1.2) * 5.0;
+  {
+    const segs = 64;
+    const span = 180;
+    const halfNear = 19.0;
+    const halfFar = 19.0;
+    const verts = [];
+    const uvs = [];
+    for (let i = 0; i < segs; i += 1) {
+      const x0 = -span + (i / segs) * span * 2;
+      const x1 = -span + ((i + 1) / segs) * span * 2;
+      const c0 = riverBank(x0);
+      const c1 = riverBank(x1);
+      const w0 = halfNear + Math.sin(x0 * 0.018 + 0.7) * 1.5;
+      const w1 = halfNear + Math.sin(x1 * 0.018 + 0.7) * 1.5;
+      const d0 = halfFar + Math.sin(x0 * 0.013 + 2.1) * 2.2;
+      const d1 = halfFar + Math.sin(x1 * 0.013 + 2.1) * 2.2;
+      // near edge (z smaller) to far edge, as two triangles a quad
+      verts.push(x0, VALLEY_Y + 0.06, c0 - w0, x1, VALLEY_Y + 0.06, c1 - w1, x1, VALLEY_Y + 0.06, c1 + d1);
+      verts.push(x0, VALLEY_Y + 0.06, c0 - w0, x1, VALLEY_Y + 0.06, c1 + d1, x0, VALLEY_Y + 0.06, c0 + d0);
+      uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    riverMat = new THREE.ShaderMaterial({
+      fog: false,
+      side: THREE.DoubleSide,   // the strip is wound along +x/+z; seen from above it
+                                // would otherwise be culled and the river vanished
+      uniforms: {
+        uTime: { value: 0 },
+        uSunAz: { value: SUN_AZ },
+        uDeep: { value: new THREE.Color(0x6b4a68) },
+        uSky: { value: new THREE.Color(0xf2a894) },
+        uGlint: { value: new THREE.Color(0xffdda8) },
+        uFog: { value: new THREE.Color(0x9c7488) },
+      },
+      vertexShader: /* glsl */`
+        varying vec3 vWorld;
+        void main() {
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vWorld = w.xyz;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform float uTime, uSunAz;
+        uniform vec3 uDeep, uSky, uGlint, uFog;
+        varying vec3 vWorld;
+        void main() {
+          vec3 view = normalize(cameraPosition - vWorld);
+          float fres = pow(1.0 - clamp(view.y, 0.0, 1.0), 2.4);
+          // the far water takes the whole of the sunset; the near water stays deep
+          float far = smoothstep(44.0, 70.0, vWorld.z);
+          vec3 col = mix(uDeep, uSky, 0.30 + 0.45 * fres + 0.30 * far);
+          // the glitter lane that runs from the sun down to the near shore
+          float az = atan(vWorld.x, max(vWorld.z, 0.001));
+          float lane = exp(-pow((az - uSunAz) * 2.2, 2.0));
+          // fine, slow chop: two crossing sine seas, sharpened into sparks
+          float a = sin(vWorld.x * 0.75 + uTime * 0.55 + sin(vWorld.z * 1.7) * 1.2);
+          float b = sin(vWorld.x * 1.93 - uTime * 0.42 + vWorld.z * 2.3);
+          float chop = a * b + 0.55 * sin(vWorld.x * 4.1 + uTime * 0.9) * sin(vWorld.z * 5.3 - uTime * 0.6);
+          float spark = smoothstep(0.62, 1.0, chop * 0.5 + 0.5);
+          col += uGlint * lane * spark * (0.55 + 0.45 * far) * 1.9;
+          // a broad warm wash where the sunset lies flat on the water, and a
+          // faint sheen over the rest of it so the band always reads as water
+          col += uGlint * lane * 0.22 * (0.4 + 0.6 * far);
+          col += uGlint * 0.05 * (0.3 + 0.7 * far);
+          // the haze that gathers over a river in the evening
+          float mist = smoothstep(64.0, 70.0, vWorld.z) * (1.0 - smoothstep(72.0, 80.0, vWorld.z));
+          col = mix(col, uFog, mist * 0.35);
+          col = pow(clamp(col, 0.0, 1.0), vec3(0.4545));
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    const river = new THREE.Mesh(geo, riverMat);
+    river.frustumCulled = false;
+    scene.add(river);
+  }
+
+  // ---- lamps along both banks, and a few floating out on the water ----
+  {
+    const N = 96;
+    const pos = new Float32Array(N * 3);
+    const seedA = new Float32Array(N);
+    const scale = new Float32Array(N);
+    for (let i = 0; i < N; i += 1) {
+      const x = -132 + rand() * 264;
+      const floating = i % 7 === 0;
+      const z = floating
+        ? riverBank(x) + (rand() - 0.5) * 32
+        : riverBank(x) + (i % 2 ? 1 : -1) * (19.5 + rand() * 3.6);
+      pos[i * 3] = x;
+      pos[i * 3 + 1] = 0.30 + rand() * 0.12;
+      pos[i * 3 + 2] = z;
+      seedA[i] = rand() * 6.283;
+      scale[i] = 0.75 + rand() * 0.65;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seedA, 1));
+    geo.setAttribute('aScale', new THREE.BufferAttribute(scale, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTex: { value: T.glow }, uTime: { value: 0 }, uScale: pointScale },
+      vertexShader: /* glsl */`
+        attribute float aSeed;
+        attribute float aScale;
+        uniform float uTime;
+        uniform float uScale;
+        varying float vGlow;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          float flick = 0.72 + 0.28 * sin(uTime * 2.1 + aSeed * 5.0) * sin(uTime * 0.7 + aSeed);
+          vGlow = flick;
+          gl_PointSize = aScale * (0.55 * uScale * flick) / max(1.0, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex;
+        varying float vGlow;
+        void main() {
+          vec4 c = texture2D(uTex, gl_PointCoord);
+          gl_FragColor = vec4(vec3(1.0, 0.80, 0.48), c.a * vGlow * 0.9);
+        }`,
+    });
+    const lamps = new THREE.Points(geo, mat);
+    lamps.frustumCulled = false;
+    scene.add(lamps);
+    world.updates.push((dt, t) => { mat.uniforms.uTime.value = t; });
+  }
+
+  // a long, low scarf of mist over the far shore
+  {
+    const mist = new THREE.Mesh(
+      new THREE.PlaneGeometry(360, 16),
+      new THREE.MeshBasicMaterial({ color: 0xd7a08c, transparent: true, opacity: 0.16, depthWrite: false, fog: false }),
+    );
+    mist.position.set(0, 5.4, 84);
+    mist.renderOrder = 2;
+    scene.add(mist);
+  }
+
+  // ---- gopurams on the far shore: tiered silhouettes with a lit crown ----
+  function gopuram(x, z, height, tint) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: tint, fog: true });
+    let y = 0;
+    // a south-Indian temple tower is a broad, stepping pyramid, not a spire: a
+    // wide plinth, seven shallow tiers that barely narrow, then a barrel crown
+    // and a small gold pot. At this distance it is a silhouette, so the steps
+    // are what has to read.
+    let w = height * 0.62;
+    const body = height * 0.60;
+    const tiers = 7;
+    for (let i = 0; i < tiers; i += 1) {
+      const h = body / tiers;
+      const tier = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.72), mat);
+      tier.position.set(0, y + h / 2, 0);
+      g.add(tier);
+      // the ledge between tiers, a touch wider than the body: the stepping edge
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(w * 1.10, h * 0.20, w * 0.80), mat);
+      lip.position.set(0, y + h * 0.98, 0);
+      g.add(lip);
+      y += h;
+      w *= 0.945;
+    }
+    // the crown: a rounded cap over the last tier, then the pot
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, height * 0.07, w * 0.78), mat);
+    cap.position.set(0, y + height * 0.035, 0);
+    g.add(cap);
+    y += height * 0.07;
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.30, w * 0.52, height * 0.10, 12), mat);
+    dome.position.set(0, y + height * 0.05, 0);
+    g.add(dome);
+    y += height * 0.10;
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(w * 0.14, 10, 8), mat);
+    pot.position.set(0, y + w * 0.12, 0);
+    g.add(pot);
+    g.position.set(x, VALLEY_Y, z);
+    g.rotation.y = (rand() - 0.5) * 0.35;
+    scene.add(g);
+    // the lamp that burns on top of it, and the halo it throws
+    const lampY = VALLEY_Y + y + w * 0.26;
+    const dot = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: T.glow, color: 0xffcf8a, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    }));
+    dot.position.set(x, lampY, z);
+    dot.scale.setScalar(height * 0.22);
+    scene.add(dot);
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: T.halo, color: 0xffc07a, transparent: true, opacity: 0.5,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    }));
+    halo.position.set(x, lampY + height * 0.02, z);
+    halo.scale.setScalar(height * 0.9);
+    scene.add(halo);
+    return { halo };
+  }
+  const gopurams = [
+    gopuram(-46, 88.0, 9.0, 0x33284e),
+    gopuram(14, 94.0, 12.5, 0x2c2346),
+    gopuram(48, 84.0, 7.5, 0x382c52),
+    gopuram(-14, 110.0, 15.5, 0x3d3158),
+  ];
+  // a low line of lit walls and shrines along the far bank, so the shore reads
+  // as a place people live rather than an empty strip of ground
+  {
+    const N = 26;
+    const pos = new Float32Array(N * 3);
+    const seedA = new Float32Array(N);
+    for (let i = 0; i < N; i += 1) {
+      const x = -120 + rand() * 240;
+      pos[i * 3] = x;
+      pos[i * 3 + 1] = 0.4 + rand() * 0.9;
+      pos[i * 3 + 2] = riverBank(x) + 17 + rand() * 16;
+      seedA[i] = rand() * 6.28;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seedA, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTex: { value: T.dust }, uTime: { value: 0 }, uScale: pointScale },
+      vertexShader: /* glsl */`
+        attribute float aSeed; uniform float uTime; uniform float uScale; varying float vF;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vF = 0.55 + 0.45 * sin(uTime * 1.3 + aSeed * 4.0);
+          gl_PointSize = (0.5 * uScale) / max(1.0, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex; varying float vF;
+        void main() {
+          vec4 c = texture2D(uTex, gl_PointCoord);
+          gl_FragColor = vec4(vec3(1.0, 0.78, 0.50), c.a * vF * 0.75);
+        }`,
+    });
+    const townLights = new THREE.Points(geo, mat);
+    townLights.frustumCulled = false;
+    scene.add(townLights);
+    world.updates.push((dt, t) => { mat.uniforms.uTime.value = t; });
+  }
+
+  // fireflies over the grounds: warm grains that rise, wander and fade
+  {
+    const N = 150;
+    const pos = new Float32Array(N * 3);
+    const seedA = new Float32Array(N);
+    const scale = new Float32Array(N);
+    for (let i = 0; i < N; i += 1) {
+      pos[i * 3] = (rand() - 0.5) * 44;
+      pos[i * 3 + 1] = 0.4 + rand() * 6.2;
+      pos[i * 3 + 2] = -18 + rand() * 46;
+      seedA[i] = rand() * 6.283;
+      scale[i] = 0.5 + rand() * 0.9;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(seedA, 1));
+    geo.setAttribute('aScale', new THREE.BufferAttribute(scale, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTex: { value: T.glow }, uTime: { value: 0 }, uScale: pointScale },
+      vertexShader: /* glsl */`
+        attribute float aSeed;
+        attribute float aScale;
+        uniform float uTime;
+        uniform float uScale;
+        varying float vA;
+        void main() {
+          vec3 p = position;
+          float ph = aSeed;
+          p.x += sin(uTime * 0.23 + ph) * 1.8 + sin(uTime * 0.07 + ph * 3.0) * 2.4;
+          p.z += cos(uTime * 0.19 + ph * 1.7) * 1.8 + cos(uTime * 0.05 + ph * 2.0) * 2.2;
+          float rise = mod(uTime * 0.10 + ph * 0.37, 1.0);
+          p.y += rise * 2.6;
+          vA = sin(rise * 3.14159) * (0.55 + 0.45 * sin(uTime * 1.7 + ph * 6.0));
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = aScale * (0.22 * uScale) / max(1.0, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex;
+        varying float vA;
+        void main() {
+          vec4 c = texture2D(uTex, gl_PointCoord);
+          gl_FragColor = vec4(vec3(1.0, 0.83, 0.52), c.a * clamp(vA, 0.0, 1.0) * 0.85);
+        }`,
+    });
+    const motes = new THREE.Points(geo, mat);
+    motes.frustumCulled = false;
+    scene.add(motes);
+    world.updates.push((dt, t) => { mat.uniforms.uTime.value = t; });
   }
 
   // sun glow low over the ridges
   {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: T.poolWarm, color: 0xffb070, transparent: true, opacity: 0.55,
+      map: T.poolWarm, color: 0xffb070, transparent: true, opacity: 0.6,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     }));
     glow.position.copy(SUN_DIR).multiplyScalar(340);
-    glow.scale.set(240, 180, 1);
+    glow.scale.set(180, 140, 1);
     scene.add(glow);
   }
+
+  // the far scene breathes: the stars turn over, the water runs, the crowns glow
+  const farScene = { starField, riverMat, gopurams };
+  world.updates.push((dt, t) => {
+    if (farScene.starField) farScene.starField.uniforms.uTime.value = t;
+    if (farScene.riverMat) farScene.riverMat.uniforms.uTime.value = t;
+    farScene.gopurams.forEach((g, i) => {
+      g.halo.material.opacity = 0.44 + 0.10 * Math.sin(t * 0.7 + i * 2.1);
+    });
+  });
 
   /* --------------------------------- land --------------------------------- */
 
@@ -1267,12 +1762,14 @@ export function buildWorld(scene, T, renderer) {
 
       // colliders: the front parapet band and the three new rails.
       // (the shikhara's own footprint is fenced further down with the tower)
-      rect(-6.58, 6.58, -0.85, 0.32, B_T + 0.1, ROOF_Y);
-      rect(-6.60, -6.40, 0.30, 1.30, B_T + 0.1, ROOF_Y);
-      rect(-6.60, -6.40, 2.04, 10.70, B_T + 0.1, ROOF_Y);
-      rect(6.40, 6.60, 0.30, 10.70, B_T + 0.1, ROOF_Y);
-      rect(-6.60, -2.55, 10.48, 10.70, B_T + 0.1, ROOF_Y);
-      rect(2.55, 6.60, 10.48, 10.70, B_T + 0.1, ROOF_Y);
+      // b26: these are waist-high rails — the visitor is stopped by them, but a
+      // camera that treated them as walls dived onto her head at the rim.
+      rect(-6.58, 6.58, -0.85, 0.32, B_T + 0.1, ROOF_Y, { cam: false });
+      rect(-6.60, -6.40, 0.30, 1.30, B_T + 0.1, ROOF_Y, { cam: false });
+      rect(-6.60, -6.40, 2.04, 10.70, B_T + 0.1, ROOF_Y, { cam: false });
+      rect(6.40, 6.60, 0.30, 10.70, B_T + 0.1, ROOF_Y, { cam: false });
+      rect(-6.60, -2.55, 10.48, 10.70, B_T + 0.1, ROOF_Y, { cam: false });
+      rect(2.55, 6.60, 10.48, 10.70, B_T + 0.1, ROOF_Y, { cam: false });
 
       // ---- the viewing seat: a low carved dais against the front parapet ----
       // Set right against the rail, not out in the middle of the deck: the
@@ -1357,7 +1854,7 @@ export function buildWorld(scene, T, renderer) {
         hall.lampClusters.roofLamp = {
           level: 0, flames: [{ mesh: flame, glow }], halo, light, x: lx, y: ROOF_Y + 2.07, z: lz,
         };
-        circle(lx, lz, 0.34, ROOF_Y + 0.9, ROOF_Y);
+        circle(lx, lz, 0.34, ROOF_Y + 0.9, ROOF_Y, { cam: false });
       }
 
       // ---- marigolds in terracotta pots along the parapet ----
@@ -1393,7 +1890,7 @@ export function buildWorld(scene, T, renderer) {
           stick.rotation.z = (i - 1) * 0.12;
           temple.add(stick);
         }
-        circle(cx, cz, 0.28, ROOF_Y + 0.5, ROOF_Y);
+        circle(cx, cz, 0.28, ROOF_Y + 0.5, ROOF_Y, { cam: false });
       }
 
       // ---- the stone stair up the west flank ----
@@ -1461,10 +1958,12 @@ export function buildWorld(scene, T, renderer) {
         const guardCap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 9, 7), M.brass);
         guardCap.position.set(STAIR.minX + 0.2, ROOF_Y + 0.97, STAIR.zTop + 0.06);
         temple.add(guardCap);
-        // colliders: the two flanks of the flight and the guard at its head
-        rect(STAIR.minX - 0.02, STAIR.minX + 0.2, STAIR.zBot - 0.1, STAIR.zTop + 0.1, ROOF_Y + 0.9);
-        rect(STAIR.maxX - 0.2, STAIR.maxX + 0.02, STAIR.zBot - 0.1, STAIR.innerGuardZ + 0.12, ROOF_Y + 0.9);
-        rect(STAIR.minX, STAIR.maxX, STAIR.zTop - 0.02, STAIR.zTop + 0.16, ROOF_Y + 0.95, ROOF_Y);
+        // colliders: the two flanks of the flight and the guard at its head.
+        // b26: the cheeks are a raking parapet at hip height, and their flat
+        // `top` made them walls to the camera halfway up the flight.
+        rect(STAIR.minX - 0.02, STAIR.minX + 0.2, STAIR.zBot - 0.1, STAIR.zTop + 0.1, ROOF_Y + 0.9, 0, { cam: false });
+        rect(STAIR.maxX - 0.2, STAIR.maxX + 0.02, STAIR.zBot - 0.1, STAIR.innerGuardZ + 0.12, ROOF_Y + 0.9, 0, { cam: false });
+        rect(STAIR.minX, STAIR.maxX, STAIR.zTop - 0.02, STAIR.zTop + 0.16, ROOF_Y + 0.95, ROOF_Y, { cam: false });
         // the plinth's own face guards the right flank above the ledge; the
         // ledge itself is fenced (see the plinth kerb) so nobody steps off it
       }
@@ -1506,6 +2005,10 @@ export function buildWorld(scene, T, renderer) {
         const h = 0.78 - i * 0.055;
         const tier = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.9), i % 2 ? M.stoneWarm : M.carved);
         tier.position.set(0, y + h / 2, SZ);
+        // b26: each tier is what the camera actually meets at that height — the
+        // tower leans in as it rises, so a single full-height box round its base
+        // fenced off a whole metre of open air at eye level and crushed the view.
+        CAM_BLOCKS.push({ minX: -w / 2, maxX: w / 2, minZ: SZ - w * 0.45, maxZ: SZ + w * 0.45, base: y, top: y + h });
         tier.castShadow = true;
         tier.receiveShadow = true;
         temple.add(tier);
@@ -1532,7 +2035,8 @@ export function buildWorld(scene, T, renderer) {
       const kalasha = lathe([[0.34, 0], [0.4, 0.12], [0.2, 0.36], [0.3, 0.55], [0.12, 0.72], [0.03, 0.84]], 14, M.gold, { x: 0, y, z: SZ });
       temple.add(kalasha);
       // the tower owns the middle of the terrace: nobody walks through it up there
-      rect(-2.62, 2.62, SZ - 2.36, SZ + 2.36, 99, ROOF.y);
+      // (the camera reads the tapered tiers above instead of this full-height fence)
+      rect(-2.62, 2.62, SZ - 2.36, SZ + 2.36, 99, ROOF.y, { cam: false });
       const finialGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffc06a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
       finialGlow.position.set(0, y + 0.6, SZ);
       finialGlow.scale.setScalar(2.4);
@@ -2780,9 +3284,9 @@ export function buildWorld(scene, T, renderer) {
       p.receiveShadow = true;
       overlook.add(p);
     }
-    rect(-8.5, 8.5, 20.2, 20.7, 2.35);
-    rect(-8.5, -8.0, 14.4, 20.5, 2.35);
-    rect(8.0, 8.5, 14.4, 20.5, 2.35);
+    rect(-8.5, 8.5, 20.2, 20.7, 2.35, 0, { cam: false });
+    rect(-8.5, -8.0, 14.4, 20.5, 2.35, 0, { cam: false });
+    rect(8.0, 8.5, 14.4, 20.5, 2.35, 0, { cam: false });
 
     // two lamp pillars framing the view
     for (const sx of [-1, 1]) {
@@ -2808,7 +3312,7 @@ export function buildWorld(scene, T, renderer) {
       light.position.set(x, TOP + 2.9, z);
       overlook.add(light);
       world.lamps.push({ x, y: TOP + 3.05, z, color: 0xffb266, size: 1.4 });
-      circle(x, z, 0.4, 4.4);
+      circle(x, z, 0.4, 4.4, 0, { cam: false });
     }
 
     // a bench turned toward the ridges
@@ -3027,13 +3531,13 @@ export function buildWorld(scene, T, renderer) {
   /* ---------------------------- beyond the terrace -------------------------- */
 
   {
-    // tiny village lights in the valley far below the terrace
-    const lightCount = 52;
+    // tiny village lights on the far bank, beyond the river
+    const lightCount = 34;
     const pos = new Float32Array(lightCount * 3);
     for (let i = 0; i < lightCount; i += 1) {
-      pos[i * 3] = rnd(-56, 56);
-      pos[i * 3 + 1] = rnd(0.4, 2.6);
-      pos[i * 3 + 2] = rnd(42, 86);
+      pos[i * 3] = rnd(-70, 70);
+      pos[i * 3 + 1] = rnd(0.4, 2.4);
+      pos[i * 3 + 2] = rnd(78, 108);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -3139,7 +3643,7 @@ export function buildWorld(scene, T, renderer) {
     { minX: -6.75, maxX: 6.75, minZ: -0.85, maxZ: 11.05, base: 3.80, top: ROOF.y + 0.02 },
     { minX: 7.82, maxX: 10.68, minZ: -17.0, maxZ: -1.05, base: 3.02, top: 3.56 },
     { minX: -10.68, maxX: -7.82, minZ: -17.0, maxZ: -1.05, base: 3.02, top: 3.56 },
-  ];
+  ].concat([]);
 
   // Colliders know the slice of air they occupy (`base` … `top`), so a roof
   // balustrade never fences off the lane below it and a knee-high plinth kerb
@@ -3171,11 +3675,13 @@ export function buildWorld(scene, T, renderer) {
   // snapping the view forward.
   function camBlocked(x, y, z, pad = 0.1) {
     for (const r of world.colliders.rects) {
+      if (r.cam === false) continue;
       if (y > (r.top ?? 99)) continue;
       if (y < (r.base ?? 0) - 0.05) continue;
       if (x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad) return true;
     }
     for (const c of world.colliders.circles) {
+      if (c.cam === false) continue;
       if (y > (c.top ?? 99)) continue;
       if (y < (c.base ?? 0) - 0.05) continue;
       if (c.r < 0.34) continue;
@@ -3183,6 +3689,13 @@ export function buildWorld(scene, T, renderer) {
       const dz = z - c.z;
       const rr = c.r + pad;
       if (dx * dx + dz * dz < rr * rr) return true;
+    }
+    for (const r of CAM_BLOCKS) {
+      // carved stone rises in steps; the camera may tuck into a tier's notch a
+      // little closer than a flat wall (near plane is 0.08, so 0.16 is clear)
+      const p = Math.min(pad, 0.16);
+      if (y > r.top || y < r.base) continue;
+      if (x > r.minX - p && x < r.maxX + p && z > r.minZ - p && z < r.maxZ + p) return true;
     }
     // overhead masses (b25): nothing walks through a roof slab, so they were
     // never walkway colliders — but a camera that swung behind the visitor near
@@ -4111,6 +4624,9 @@ export function buildWorld(scene, T, renderer) {
 
   world.update = (dt, t, camera) => {
     world.time = t;
+    if (camera) {
+      pointScale.value = (renderer.domElement.height * 0.5) / Math.tan((camera.fov * Math.PI) / 360);
+    }
     // bell swings back and forth and slowly settles
     bellSwingVel += (-bellSwing * 9.0 - bellSwingVel * 1.5) * dt;
     bellSwing += bellSwingVel * dt;

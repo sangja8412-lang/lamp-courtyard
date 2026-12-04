@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b25';
-import { createTextures } from './textures.js?v=b25';
-import { buildWorld, ROOF } from './world.js?v=b25';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b25';
-import { AudioEngine } from './audio.js?v=b25';
+import * as THREE from './three.module.js?v=b26';
+import { createTextures } from './textures.js?v=b26';
+import { buildWorld, ROOF } from './world.js?v=b26';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b26';
+import { AudioEngine } from './audio.js?v=b26';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -406,6 +406,8 @@ const CAM_MIN = 3.2;      // the closest the buttons or a pinch can pull the vie
 const CAM_MAX = 10.5;     // the widest
 const CAM_BODY = 2.7;     // the camera keeps this much room behind the visitor when it can
 const CAM_TIGHT = 0.95;   // …but in a lane too narrow for that it comes right in
+const CAM_GAP = 1.7;      // b26: and never closer than this to her head, measured in 3D —
+                          // when the room behind runs out it rides up over her instead
 const CAM_PAD = 0.32;     // how far the camera stays off a wall or a roof edge
 const CAM_DEFAULT = 5.2;
 
@@ -499,8 +501,31 @@ function clampCameraToLine() {
         if (solid(mid)) hi = mid; else lo = mid;
       }
       const want = Math.max(0.55, len * lo - 0.08);
+      if (want >= len) return;
+      // b26: coming in along the line shrinks the *height* too, and that is how
+      // the view ended up sitting on the back of her head beside the roof stair
+      // and the shikhara. If the free stretch is shorter than the gap we keep
+      // from her, come in the same way but stay up: the head is small, so going
+      // over it keeps the courtyard and the sky in the frame.
+      if (want < CAM_GAP) {
+        const f = want / len;
+        const hx = dx * f;
+        const hz = dz * f;
+        let hy = dy;
+        for (let i = 0; i < 6; i += 1) {
+          const px = ax + hx, py = ay + hy, pz = az + hz;
+          if (Math.hypot(hx, hy, hz) >= CAM_GAP
+            && py > world.heightAt(px, pz, py) + 0.34
+            && !world.camBlocked(px, py, pz, CAM_PAD)) break;
+          hy += 0.4;
+        }
+        camera.position.set(ax + hx, ay + hy, az + hz);
+        if (window.__camStats) window.__camStats.rise += 1;
+        return;
+      }
       const f = want / len;
       camera.position.set(ax + dx * f, ay + dy * f, az + dz * f);
+      if (window.__camStats) window.__camStats.pull += 1;
       return;
     }
     free = tc;
@@ -569,7 +594,10 @@ function updateCamera(dt, snap = false) {
     S.camUse += (targetUse - S.camUse) * (1 - Math.exp(-kUse * dt));
   }
   const use = S.camUse;
-  const wantLift = use < CAM_BODY - 0.15 ? Math.min(1.2, (CAM_BODY - use) * 0.7) : 0;
+  // b26: as the room behind runs out the camera climbs over her head (up to
+  // about two metres) instead of dropping onto it, so no frame is ever a
+  // close-up of her hair.
+  const wantLift = use < CAM_BODY - 0.15 ? Math.min(2.2, (CAM_BODY - use) * 0.78) : 0;
   S.camLift += (wantLift - S.camLift) * (snap ? 1 : 1 - Math.exp(-6 * dt));
 
   const cosP = Math.cos(S.camPitch);
@@ -599,9 +627,12 @@ function updateCamera(dt, snap = false) {
   const k = snap ? 1 : 1 - Math.exp(-10 * dt);
   camera.position.lerp(camWanted, k);
   clampCameraToLine();
+  // b26: when the camera has had to climb over her, aiming at the back of her head
+  // turns the frame into floor tiles. The aim rises with the lift, so the view
+  // keeps the courtyard and the sky and she sits in the lower part of it.
   lookAt.set(
     camTarget.x + Math.sin(yaw) * 1.15,
-    camTarget.y + 0.02,
+    camTarget.y + 0.02 + S.camLift * 0.38,
     camTarget.z + Math.cos(yaw) * 1.15,
   );
   camera.lookAt(lookAt);
@@ -1832,9 +1863,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b25';
+window.__build = 'b26';
 window.__courtyard = {
-  build: 'b25', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b26', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
   makeNameTag, attachNameTag, myName, myTag,
 };

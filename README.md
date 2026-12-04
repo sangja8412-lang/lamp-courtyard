@@ -27,7 +27,7 @@ assets — every stone, flower, flame and bell tone is generated in the page.
 | Lamp Hall | A wide pillared hall: carved pillars, a coffered ceiling, a stone arch and a gold mandala behind the shrine, brass vases of marigolds, an offering tray, lotus lamps, candle niches along both walls, garland swags, five threshold diyas, the five-tier shrine lamp, two incense consoles, two offering tables and six meditation mats |
 | Flower Garden | Bell pavilion with a bronze bell and rope, flower beds, stepping stones, an offering pedestal, a wish line strung under the banyan, a stone seat among the flowers |
 | Lotus Pool | Raised stone tank with real planar reflection, lily pads, lotus flowers, reeds, ripples, a basket of clay lamps, and a backless bench at both the north and the south shore |
-| Hill Terrace | Stair behind the hall, balustrade, lamp pillars, a carved stone seat, a terrace bench, layered dusk ridges and village lights below |
+| Hill Terrace | Stair behind the hall, balustrade, lamp pillars, a carved stone seat, a terrace bench, and the whole sacred valley below: a glittering river, lamps along both banks, temple towers on the far shore and four ranges of peaks |
 
 Either side walk runs around the hall to the stair at the back.
 
@@ -92,7 +92,46 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b21`. Module imports carry `?v=b21` so browsers pick up a new version.
+- Build `b26`. Module imports carry `?v=b26` so browsers pick up a new version.
+
+## The far view (b26)
+
+Everything past the terrace was a dark valley and five smooth purple humps. It is now
+the sacred landscape the temple was built to face:
+
+- **Four ranges of peaks**, each a single unlit mesh of jagged triangles: plum in front,
+  lighter and hazier behind, with snow on the two farthest that only the summits catch.
+  The crest of each range takes the sunset on the side the sun is on.
+- **Bands of warm haze** stood between the ranges (additive rings), so the ridge behind
+  rises out of its own mist.
+- **A river with the sunset on it**: one winding strip with a small shader — deep water
+  near the eye, the whole of the sky far out, and a lane of broken golden glitter down
+  the sun's azimuth that runs and flickers.
+- **Lamps on both banks**: clay diyas drawn as points at a real size in metres, plus a
+  few floating out on the water, each with its own slow flicker.
+- **Gopurams on the far shore**: three stepped temple towers and one further back, each
+  with a lit crown and a halo; a low line of town lights glows behind them.
+- **The sky**: a five-stop dusk gradient, ~900 stars that breathe, a thin crescent moon
+  with a halo, and two veils of dusk cloud.
+- **Fireflies** rise and wander over the grounds all evening.
+
+All of it is a handful of draw calls (204 at the roof, five fewer than b25) and no lights.
+
+### The camera on the stair and the roof (b26)
+
+Two things used to dive the view into the back of her head up there:
+
+- the roof's waist-high rails and the raking cheeks of the stone stair were walkway
+  colliders, so the camera treated them as walls. They are now flagged `cam: false`
+  and the camera simply sees over them;
+- the shikhara was one full-height fence rectangle. It now blocks the camera as its
+  seven tapering tiers, each at its own height, with a tighter standoff.
+
+And the view itself keeps a **1.7 m gap from her head in three dimensions**: as the room
+behind runs out it rides up over her instead of dropping onto her. Measured over the whole
+roof deck in eight directions at every step, the closest the camera now comes is 2.3 m
+(it was 0.66 m beside the tower in b25). In the narrow pool walk the camera still swings
+aside as it did in b25.
 - Sitting poses: on the floor or a mat she settles cross-legged (knees low, shins
   tucked in), and on every bench, cushion and stone seat the hips rest on the
   seat with the knees out past its front edge. Sitting no longer swings the
