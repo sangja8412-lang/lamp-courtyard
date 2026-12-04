@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b21';
-import { repeat } from './textures.js?v=b21';
+import * as THREE from './three.module.js?v=b22';
+import { repeat } from './textures.js?v=b22';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world

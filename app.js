@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b21';
-import { createTextures } from './textures.js?v=b21';
-import { buildWorld } from './world.js?v=b21';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b21';
-import { AudioEngine } from './audio.js?v=b21';
+import * as THREE from './three.module.js?v=b22';
+import { createTextures } from './textures.js?v=b22';
+import { buildWorld } from './world.js?v=b22';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b22';
+import { AudioEngine } from './audio.js?v=b22';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -51,6 +51,21 @@ if (LOW_FX) scene.traverse((o) => { if (o.isPointLight) o.visible = false; });
 const visitor = createVisitor(T, { seed: 3 });
 scene.add(visitor.root);
 
+// Where the arms hang from, so the greeting can roll the shoulders forward and
+// put them back afterwards.
+const ARM_BASE = {
+  R: visitor.arms.R.shoulder.position.clone(),
+  L: visitor.arms.L.shoulder.position.clone(),
+};
+// The palms-together pose, solved on this rig (see applyPose): palms meeting at
+// the chest just above the sash, elbows hanging down and out, shoulders rolled
+// in and forward, and a fingertip-deep stretch of the forearm so the short arms
+// can actually reach each other.
+const PRAY = {
+  armR: -0.7323, armZ: 0.2767, elbow: -1.1305, elbowZ: 0.75,
+  shoulderIn: 0.035, shoulderFwd: 0.05, reach: 0.024,
+};
+
 /* -------------------------------- the aura -------------------------------- */
 
 // A quiet gold aura that blooms when the visitor sits to meditate, with motes
@@ -93,9 +108,14 @@ const auraParts = { ring: null, halo: null, motes: [] };
 
 let auraLevel = 0;
 function updateAura(dt, t) {
-  const want = S.sitting
-    ? (S.sitting.style === 'floor' ? 1 : 0.5)
-    : (S.act && S.act.id === 'namaste' ? 0.45 : 0);
+  const nam = S.act && S.act.id === 'namaste' ? S.act : null;
+  let want = S.sitPose * ((S.sitStyle || S.lastSitStyle) === 'floor' ? 1 : 0.5);
+  if (nam) {
+    // the greeting gathers a warm light while she is bowed, and lets it go
+    const tt = nam.t;
+    const bloom = Math.max(0, Math.min(1, (tt - 0.9) / 0.55)) * (tt > 2.1 ? Math.max(0, 1 - (tt - 2.1) / 0.8) : 1);
+    want = Math.max(want, 0.18 + 0.55 * bloom);
+  }
   auraLevel += (want - auraLevel) * Math.min(1, dt * 3.2);
   aura.visible = auraLevel > 0.02;
   if (!aura.visible) return;
@@ -131,10 +151,14 @@ const S = {
   stride: 0,
   speed01: 0,
   sitting: null,
+  sitMove: null,
+  sitPose: 0,
+  sitStyle: 'bench',
+  lastSitStyle: 'bench',
   journey: null,
   act: null,
   pose: {
-    armR: 0, armL: 0, armRz: 0, armLz: 0, elbowR: 0, elbowL: 0,
+    armR: 0, armL: 0, armRz: 0, armLz: 0, elbowR: 0, elbowL: 0, elbowZ: 0, pray: 0,
     spineX: 0, headX: 0, headY: 0, crouch: 0, legs: 0, sit: 0, lean: 0,
   },
   lastDrag: 0,
@@ -363,7 +387,7 @@ function clearDistance(yaw, dist) {
 const CAM_SCAN = [0.16, -0.16, 0.32, -0.32, 0.5, -0.5, 0.7, -0.7, 0.92, -0.92, 1.15, -1.15];
 
 function updateCamera(dt, snap = false) {
-  const headY = 0.98 + S.pos.y + (S.sitting ? -0.16 : 0) + Math.sin(S.pose.crouch) * -0.2;
+  const headY = 0.98 + S.pos.y + (S.sitPose > 0.001 ? -0.16 * S.sitPose : 0) + Math.sin(S.pose.crouch) * -0.2;
   // The focus point follows the head through a spring: a step onto the plinth, a
   // stair or sitting down no longer kicks the view up or down for a frame.
   S.camFocusY += (headY - S.camFocusY) * (snap ? 1 : 1 - Math.exp(-9 * dt));
@@ -452,18 +476,22 @@ function applyPose(dt) {
   const P = S.pose;
   const target = {
     armR: 0, armL: 0, armRz: 0.06, armLz: -0.06, elbowR: 0.05, elbowL: 0.05,
-    spineX: 0, headX: 0, headY: 0, crouch: 0, sit: S.sitting ? 1 : 0, lean: 0,
+    elbowZ: 0, pray: 0,
+    spineX: 0, headX: 0, headY: 0, crouch: 0, sit: S.sitPose, lean: 0,
   };
-  // palms together in front of the chest, the way a temple greeting is made
+  // Palms together in front of the chest, the way a temple greeting is made.
+  //
+  // The arms are short for this body (0.20 m from shoulder to palm against a
+  // chest 0.17 m deep), so the old greeting folded the elbows right through the
+  // belly and the hands vanished inside the robe. These angles are solved on the
+  // real rig instead: the shoulders roll forward a little as the palms meet
+  // (as real shoulders do), the elbows hang down and out, and the hands touch at
+  // the chest just above the sash with the fingers up. `amount` blends the whole
+  // thing in and out, so the greeting can start and end mid-breath.
+  let prayAmt = 0;
   const pray = (amount) => {
     if (amount <= 0) return;
-    target.armR -= amount * 1.16;
-    target.armL -= amount * 1.16;
-    target.armRz = 0.06 + amount * 0.74;
-    target.armLz = -0.06 - amount * 0.74;
-    target.elbowR += amount * 1.62;
-    target.elbowL += amount * 1.62;
-    target.spineX -= amount * 0.05;
+    prayAmt = Math.max(prayAmt, Math.min(1, amount));
   };
   const walk = S.speed01;
   const phase = S.stride;
@@ -521,10 +549,6 @@ function applyPose(dt) {
       target.elbowR += kneel * 0.06;
       target.spineX -= kneel * 0.42;    // 물을 향해 상체를 숙인다
       target.headX -= kneel * 0.16;
-    } else if (id === 'sit') {
-      target.sit = Math.min(1, t / 0.7);
-    } else if (id === 'stand') {
-      target.sit = Math.max(0, 1 - t / 0.55);
     } else if (id === 'eave') {
       // both hands up to the three cords, a small tug, a happy listen
       const up = Math.min(1, t / 0.5) * (t < 1.5 ? 1 : Math.max(0, 1 - (t - 1.5) / 0.6));
@@ -589,38 +613,79 @@ function applyPose(dt) {
       target.elbowR += up * (0.3 + 0.28 * Math.sin(t * 7.6));
       target.headX += up * 0.1;
     } else if (id === 'namaste') {
-      const p = Math.min(1, t / 0.4) * (t < 1.25 ? 1 : Math.max(0, 1 - (t - 1.25) / 0.5));
-      pray(p);
-      target.spineX -= p * 0.16;
-      target.headX -= p * 0.12;
+      // The small bow, in four breaths: the palms gather in front of the chest,
+      // the head and trunk sink into the greeting and stay there a moment while
+      // a warm light gathers, then everything rises and the hands come down.
+      const raise = smoother(Math.min(1, t / 0.7));
+      const lower = smoother(Math.max(0, Math.min(1, (t - 2.15) / 0.85)));
+      pray(raise * (1 - lower));
+      const ink = smoother(Math.max(0, Math.min(1, (t - 0.65) / 0.9)));
+      const out = smoother(Math.max(0, Math.min(1, (t - 2.15) / 0.75)));
+      const bow = ink * (1 - out);
+      target.spineX += bow * 0.45;
+      target.headX += bow * 0.36;
+      target.crouch += bow * 0.05;
     }
   }
 
-  if (S.sitting) target.sit = 1;
+  if (S.sitMove) {
+    // On the way down and on the way up the torso leans forward a little while
+    // the hips travel, then settles again — the small thing that makes the move
+    // read as weight shifting instead of a pose being switched on.
+    const p = S.sitMove.kind === 'sit' ? S.sitMove.poseP : 1 - S.sitMove.poseP;
+    const amt = Math.sin(Math.PI * Math.max(0, Math.min(1, p)));
+    target.spineX += amt * 0.15;
+    target.headX += amt * 0.05;
+    target.armR += amt * 0.2;
+    target.armL += amt * 0.2;
+  }
 
   // Sitting hands: quiet in the lap on the floor (both palms low in front of the
-  // belly, the meditation mudra), resting on the thighs on a bench. The arms are
-  // short, so the hands stay low rather than reaching for the knees.
-  if (S.sitting) {
-    const floorSit = S.sitting.style === 'floor';
-    target.armR = -0.20;
-    target.armL = -0.20;
-    target.armRz = 0.06 + (floorSit ? 0.32 : 0.16);
-    target.armLz = -0.06 - (floorSit ? 0.32 : 0.16);
-    target.elbowR = floorSit ? 0.12 : 0.08;
-    target.elbowL = floorSit ? 0.12 : 0.08;
-    target.spineX -= floorSit ? 0.02 : 0.01;
+  // belly, the meditation mudra), resting on the thighs on a bench. They settle in
+  // as the hips drop rather than switching on, and the seat style is held for the
+  // whole rise, so a floor sit never flickers into a bench sit halfway up. The
+  // arms are short, so the hands stay low rather than reaching for the knees.
+  const lap = Math.max(0, Math.min(1, (S.sitPose - 0.08) / 0.92));
+  if (lap > 0.002) {
+    const floorSit = (S.sitStyle || S.lastSitStyle) === 'floor';
+    const l = lap * lap * (3 - 2 * lap);
+    const lapZ = 0.06 + (floorSit ? 0.32 : 0.16);
+    target.armR = target.armR * (1 - l) - 0.20 * l;
+    target.armL = target.armL * (1 - l) - 0.20 * l;
+    target.armRz = target.armRz * (1 - l) + lapZ * l;
+    target.armLz = target.armLz * (1 - l) - lapZ * l;
+    target.elbowR = target.elbowR * (1 - l) + (floorSit ? 0.12 : 0.08) * l;
+    target.elbowL = target.elbowL * (1 - l) + (floorSit ? 0.12 : 0.08) * l;
+    target.spineX -= (floorSit ? 0.02 : 0.01) * l;
+  }
+
+  // the greeting folds the arms over whatever else they were doing — including
+  // the quiet hands of a seated meditation
+  if (prayAmt > 0.001) {
+    const a = prayAmt * prayAmt * (3 - 2 * prayAmt);
+    target.armR += (PRAY.armR - target.armR) * a;
+    target.armL += (PRAY.armR - target.armL) * a;
+    target.armRz += (PRAY.armZ - target.armRz) * a;
+    target.armLz += (-PRAY.armZ - target.armLz) * a;
+    target.elbowR += (PRAY.elbow - target.elbowR) * a;
+    target.elbowL += (PRAY.elbow - target.elbowL) * a;
+    target.elbowZ += (PRAY.elbowZ - target.elbowZ) * a;
+    target.pray += a;
+    target.headX -= a * 0.02;
   }
 
   const k = 1 - Math.exp(-12 * dt);
   for (const key of Object.keys(P)) {
-    if (key === 'legs') continue;
+    if (key === 'legs' || key === 'sit') continue;
     P[key] += (target[key] - P[key]) * k;
   }
+  // the sit angle is driven straight by the eased transition, so the legs follow
+  // the body down instead of snapping to a pose a frame after it starts
+  P.sit = S.sitPose;
 
   // ---- legs and arms ----
   const sit = P.sit;
-  const sitFloor = (S.sitting?.style === 'floor') ? 1 : 0;
+  const sitFloor = ((S.sitStyle || S.lastSitStyle) === 'floor') ? 1 : 0;
   const sitLotus = sit * sitFloor;
   const sitBench = sit * (1 - sitFloor);
   const crouch = P.crouch;
@@ -653,6 +718,25 @@ function applyPose(dt) {
   visitor.arms.L.shoulder.rotation.z = -P.armLz;
   visitor.arms.R.elbow.rotation.x = -P.elbowR;
   visitor.arms.L.elbow.rotation.x = -P.elbowL;
+  visitor.arms.R.elbow.rotation.z = -P.elbowZ;
+  visitor.arms.L.elbow.rotation.z = P.elbowZ;
+
+  // Bring the shoulders and hands a touch forward and in for the greeting: a real
+  // namaste rolls the shoulders forward, and on this rig it is also the only way
+  // the two palms can meet in front of the chest without the elbows going through
+  // the robe.
+  const pr = P.pray;
+  if (pr > 0.001) {
+    visitor.arms.R.shoulder.position.set(ARM_BASE.R.x - PRAY.shoulderIn * pr, ARM_BASE.R.y, ARM_BASE.R.z - PRAY.shoulderFwd * pr);
+    visitor.arms.L.shoulder.position.set(ARM_BASE.L.x + PRAY.shoulderIn * pr, ARM_BASE.L.y, ARM_BASE.L.z - PRAY.shoulderFwd * pr);
+    visitor.arms.R.hand.position.y = -0.1 - PRAY.reach * pr;
+    visitor.arms.L.hand.position.y = -0.1 - PRAY.reach * pr;
+  } else if (visitor.arms.R.hand.position.y !== -0.1) {
+    visitor.arms.R.shoulder.position.copy(ARM_BASE.R);
+    visitor.arms.L.shoulder.position.copy(ARM_BASE.L);
+    visitor.arms.R.hand.position.y = -0.1;
+    visitor.arms.L.hand.position.y = -0.1;
+  }
 
   visitor.spine.rotation.x = P.spineX;
   visitor.headPivot.rotation.x = P.headX;
@@ -666,11 +750,17 @@ function applyPose(dt) {
   visitor.skirt.scale.set(skirtSpread, skirtSquash, skirtSpread);
   visitor.skirt.position.y = -sitLotus * 0.01;
 
-  // hip height: standing, crouching, or sitting on a seat
+  // hip height: standing, crouching, sitting on a seat, or travelling between
+  // the two — the transition hands over the exact height of the hips each frame
   const hipDrop = crouch * 0.16;
-  const rootY = S.sitting ? S.sitting.seatY - VISITOR_METRICS.standHipY : S.pos.y - hipDrop;
+  const rootY = S.sitMove ? S.sitMove.hipY
+    : S.sitting ? S.sitting.seatY - VISITOR_METRICS.standHipY
+    : S.pos.y - hipDrop;
   visitor.root.position.set(S.pos.x, rootY, S.pos.z);
-  if (S.sitting) {
+  if (S.sitMove) {
+    // during a sit or a stand the heading is set by the transition itself
+    visitor.root.rotation.y = S.yaw + Math.PI;
+  } else if (S.sitting) {
     const seat = S.sitting;
     // turn onto the seat smoothly instead of flicking round to face away from it
     const want = seat.yaw + Math.PI;
@@ -710,6 +800,8 @@ function cancelJourney() {
 }
 
 function startJourney(stand, then) {
+  if (S.sitMove) return false;
+  if (S.sitting) { standUp(); return false; }
   const path = world.findPath({ x: S.pos.x, z: S.pos.z }, stand);
   if (!path || !path.length) {
     then?.();
@@ -755,7 +847,8 @@ function moveBy(dt) {
   if (S.sitting) {
     // the seat holds the visitor: walking away from it stands her up first
     if (joy.mag > 0.08) leaveSeat();
-    else { S.speed01 *= Math.max(0, 1 - dt * 6); return false; }
+    S.speed01 *= Math.max(0, 1 - dt * 6);
+    return false;
   }
   const wish = new THREE.Vector3();
   const forward = new THREE.Vector3(Math.sin(S.camYaw), 0, Math.cos(S.camYaw));
@@ -806,7 +899,8 @@ function moveBy(dt) {
 }
 
 function tapGround(clientX, clientY) {
-  if (S.act || S.journey) return;
+  if (S.act || S.journey || S.sitMove) return;
+  if (S.sitting) { standUp(); return; }
   const rect = canvas.getBoundingClientRect();
   const ndc = new THREE.Vector2(
     ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -881,6 +975,13 @@ function nearestStation() {
 }
 
 function refreshAction() {
+  if (S.sitMove) {
+    // one movement at a time: the button stays put until the body has arrived
+    actLabel.textContent = S.sitMove.kind === 'sit' ? 'Sitting down' : 'Standing up';
+    actBtn.disabled = true;
+    actBtn.dataset.id = S.sitMove.kind;
+    return;
+  }
   if (S.sitting) {
     actLabel.textContent = 'Stand up';
     actBtn.disabled = false;
@@ -918,6 +1019,8 @@ function refreshAction() {
 function pressAction() {
   if (dialog.open) return;
   audio.unlock();
+  // a body in motion ignores a second press rather than tangling two movements
+  if (S.sitMove) return;
   // the state decides, not whatever the label happened to show a frame ago
   if (S.sitting) { standUp(); return; }
   if (S.act) return;
@@ -937,11 +1040,14 @@ function pressAction() {
 function beginAction(target) {
   const st = typeof target === 'string' ? world.stations[target] : target;
   if (!st) return;
+  if (S.sitMove) return;
   S.journey = null;
   S.vel.set(0, 0, 0);
   S.speed01 = 0;
   S.sitting = null;
-  if (st.look) faceFixed(st.look);
+  // a seat is walked to and turned onto by the sit transition itself, so the
+  // visitor is not snapped round to face it before she has even set off
+  if (st.look && !st.seat) faceFixed(st.look);
 
   if (st.seat) {
     const seat = st.seat;
@@ -966,7 +1072,7 @@ function beginAction(target) {
   }
   const durations = {
     bell: 2.1, bellHall: 1.9, eave: 2.3, flowers: 1.6, altar: 2.0, offer: 1.8,
-    lamp: 1.8, incense: 2.2, water: 1.9, diya: 2.6, ribbon: 2.2, wave: 2.8, namaste: 1.8,
+    lamp: 1.8, incense: 2.2, water: 1.9, diya: 2.6, ribbon: 2.2, wave: 2.8, namaste: 3.0,
   };
   S.act = { id: st.action, st, t: 0, dur: durations[st.action] || 1.4, label: actionLabel(st), fired: 0 };
 }
@@ -983,30 +1089,72 @@ function openPause(title, text) {
 }
 
 function standUp() {
-  const seat = S.sitting;
-  S.sitting = null;
-  if (seat && seat.stand) {
-    S.pos.x = seat.stand.x;
-    S.pos.z = seat.stand.z;
-    S.pos.y = world.heightAt(S.pos.x, S.pos.z);
-  }
-  S.act = { id: 'stand', t: 0, dur: 0.45, label: 'Standing up' };
-}
-
-// getting up by walking away — no standing animation, the walk simply wins
-function leaveSeat() {
+  if (S.sitMove) return;
   const seat = S.sitting;
   if (!seat) return;
-  S.sitting = null;
-  if (seat.stand) {
-    S.pos.x = seat.stand.x;
-    S.pos.z = seat.stand.z;
-    S.pos.y = world.heightAt(S.pos.x, S.pos.z);
-  }
-  audio.step(0.7);
+  startStand(seat, { walkOut: false });
+}
+
+// getting up by walking away — she still rises and steps out of the seat first,
+// then the held stick carries her off; the old jump to the stand spot is gone
+function leaveSeat() {
+  const seat = S.sitting;
+  if (!seat || S.sitMove) return;
+  startStand(seat, { walkOut: true });
+}
+
+function startStand(seat, opt = {}) {
+  const stand = seat.stand || { x: S.pos.x, z: S.pos.z };
+  const dx = stand.x - S.pos.x;
+  const dz = stand.z - S.pos.z;
+  const dist = Math.hypot(dx, dz);
+  const outYaw = dist > 0.02 ? Math.atan2(dx, dz) : (seat.yaw ?? S.yaw);
+  // step out from the seat first (a handspan), then walk the rest of the way
+  const settle = Math.min(dist, seat.style === 'floor' ? 0.06 : SIT.settle);
+  const stepFromX = S.pos.x;
+  const stepFromZ = S.pos.z;
+  const stepToX = dist > 1e-4 ? stepFromX + (dx / dist) * settle : stepFromX;
+  const stepToZ = dist > 1e-4 ? stepFromZ + (dz / dist) * settle : stepFromZ;
+  const stepDist = Math.max(0, dist - settle);
+  const stepDur = stepDist > 0.02 ? Math.max(0.16, stepDist / SIT.walkSpeed) : 0;
+  const dYaw = Math.abs(angleDelta(seat.yaw ?? S.yaw, outYaw));
+  const turnDur = dist > 0.05 && dYaw > 0.02 ? SIT.turnMin + SIT.turnPerRad * dYaw : 0;
+  const riseDur = SIT.riseDur;
+  const stepStart = riseDur + turnDur * 0.5;
+  S.sitMove = {
+    kind: 'stand', t: 0,
+    x: stepFromX, z: stepFromZ,
+    toX: stand.x, toZ: stand.z,
+    stepFromX, stepFromZ, stepToX, stepToZ,
+    riseDur, turnDur, stepDur, stepStart,
+    walkYaw: outYaw,
+    yaw: seat.yaw ?? S.yaw,
+    seatY: seat.seatY,
+    poseP: 1, hipY: seat.seatY - VISITOR_METRICS.standHipY,
+    total: Math.max(riseDur + turnDur, stepStart + stepDur) + 0.0001,
+    walkOut: !!opt.walkOut,
+    style: S.lastSitStyle,
+  };
+  S.sitStyle = S.lastSitStyle;
+  S.sitPose = 1;
+  S.vel.set(0, 0, 0);
+  S.speed01 = 0;
+  if (!opt.walkOut) audio.rustle(0.35);
+}
+
+function sitCaption(spot) {
+  const lines = {
+    mat: 'Cross-legged on the mat. The bowl hums once and fades into the rafters.',
+    bench: 'You sit down and let the courtyard go quiet.',
+    pondbench: 'The pool holds the last of the light. You sit and watch it.',
+    hillseat: 'The ridges go violet one after another. You watch them from the stone seat.',
+    floor: 'You settle down where you stand. The evening gathers around you.',
+  };
+  return lines[spot] || 'You sit and rest a while.';
 }
 
 function sitOn(seat) {
+  if (S.sitMove) return;
   const isFloor = seat.style === 'floor';
   // Where a body actually rests: the hips sit ON the seat surface (a thigh's
   // thickness above the top face), and a little forward of the seat's centre so
@@ -1025,26 +1173,45 @@ function sitOn(seat) {
     seatX: seat.x,
     seatZ: seat.z,
   };
+  const fromX = S.pos.x;
+  const fromZ = S.pos.z;
+  const fromYaw = S.yaw;
+  const dx = seated.x - fromX;
+  const dz = seated.z - fromZ;
+  const dist = Math.hypot(dx, dz);
+  const walkYaw = dist > 0.02 ? Math.atan2(dx, dz) : fromYaw;
+  // walk to the seat and stop a handspan short of it; the hips cover that last
+  // bit on the way down, so she steps to the edge and settles back onto it
+  const settle = Math.min(dist, isFloor ? 0.06 : SIT.settle);
+  const walkEndX = dist > 1e-4 ? seated.x - (dx / dist) * settle : seated.x;
+  const walkEndZ = dist > 1e-4 ? seated.z - (dz / dist) * settle : seated.z;
+  const walkDist = Math.max(0, dist - settle);
+  const walkDur = walkDist > 0.02 ? Math.max(0.18, walkDist / SIT.walkSpeed) : 0;
+  const dYaw = Math.abs(angleDelta(walkYaw, yaw));
+  const turnDur = dYaw > 0.02 ? SIT.turnMin + SIT.turnPerRad * dYaw : 0;
+  const lowStart = walkDur + turnDur * 0.5;
   S.sitting = seated;
-  S.pos.x = seated.x;
-  S.pos.z = seated.z;
-  S.pos.y = seated.seatY;
-  S.yaw = yaw;
+  S.sitStyle = isFloor ? 'floor' : 'bench';
+  S.lastSitStyle = S.sitStyle;
+  S.sitPose = 0;
+  S.sitMove = {
+    kind: 'sit', t: 0,
+    fromX, fromZ, fromYaw, walkYaw,
+    walkDur, walkEndX, walkEndZ,
+    turnDur, lowStart, lowDur: SIT.lowDur,
+    total: Math.max(walkDur + turnDur, lowStart + SIT.lowDur) + 0.0001,
+    x: seated.x, z: seated.z, yaw, seatY: seated.seatY,
+    poseP: 0, hipY: world.heightAt(fromX, fromZ), landed: false,
+    spot: seat.spot || 'bench', style: S.sitStyle,
+  };
   S.vel.set(0, 0, 0);
+  S.speed01 = 0;
+  S.journey = null;
+  S.act = null;
   // the view stays where the player left it — sitting must not swing the camera
   // round behind the seat (that snap was the "휙" on every sit)
   S.camYawOff = 0;
   if (seat.dist) setCamDist(seat.dist, true);
-  S.act = { id: 'sit', t: 0, dur: 0.8, label: 'Sitting down' };
-  audio.bowl(seat.style === 'floor' ? 196 : 220);
-  const lines = {
-    mat: 'Cross-legged on the mat. The bowl hums once and fades into the rafters.',
-    bench: 'You sit down and let the courtyard go quiet.',
-    pondbench: 'The pool holds the last of the light. You sit and watch it.',
-    hillseat: 'The ridges go violet one after another. You watch them from the stone seat.',
-    floor: 'You settle down where you stand. The evening gathers around you.',
-  };
-  showCaption(lines[seat.spot] || 'You sit and rest a while.');
 }
 
 // sitting down anywhere: no mat, no bench, just the floor of the hall, the grass
@@ -1052,9 +1219,11 @@ function sitOn(seat) {
 function sitHere() {
   if (dialog.open) return;
   audio.unlock();
+  if (S.sitMove) return;
   if (S.sitting) { standUp(); return; }
   if (S.act || S.journey) return;
   const ground = world.heightAt(S.pos.x, S.pos.z);
+  S.pos.y = ground;
   sitOn({
     x: S.pos.x, z: S.pos.z, seatY: ground + 0.23, yaw: S.yaw, camYaw: S.camYaw,
     style: 'floor', stand: { x: S.pos.x, z: S.pos.z }, spot: 'floor',
@@ -1172,16 +1341,16 @@ function updateAct(dt) {
     at(0.55, () => { audio.chime(392); audio.rustle(0.5); });
     at(1.4, () => showCaption('You wave at the lights in the valley. One of them seems to answer.'));
   } else if (id === 'namaste') {
-    at(0.35, () => {
+    at(0.66, () => {
       audio.chime(523);
       showCaption(S.sitting
         ? 'Palms together. The evening holds still.'
         : 'Namaste — a small bow, and the courtyard bows back.');
     });
-  } else if (id === 'sit' || id === 'stand') {
-    if (t >= act.dur) { S.act = null; return; }
+    at(1.52, () => audio.chime(392));
+    at(2.55, () => audio.tinkle(0.4));
   }
-  if (t >= act.dur && id !== 'sit' && id !== 'stand') {
+  if (t >= act.dur) {
     if (id === 'bell') world.bellRope.position.y = 0;
     S.act = null;
     if (id === 'lamp' && !S.sitHintShown) {
@@ -1198,9 +1367,10 @@ function updateAct(dt) {
 function doNamaste() {
   if (dialog.open) return;
   audio.unlock();
+  if (S.sitMove) return;
   if (S.journey) cancelJourney();
   if (S.act && S.act.id !== 'namaste') return;
-  S.act = { id: 'namaste', t: 0, dur: 1.8, label: 'Namaste', fired: 0 };
+  S.act = { id: 'namaste', t: 0, dur: 3.0, label: 'Small bow', fired: 0 };
 }
 
 function pulseRope(amount) {
@@ -1221,6 +1391,126 @@ function refreshCaption(now) {
 }
 
 /* --------------------------------- sitting -------------------------------- */
+
+// Sitting down and standing up are one continuous movement, never a jump.
+//
+// A sit is: turn and step up to the seat (or nowhere at all, for a mat or the
+// ground underfoot), turn round to face away from it, then bend the knees and
+// lower the hips over the seat while the torso leans forward and settles. A
+// stand plays it back: lean forward, push the hips up and off, turn, step out.
+// Every stage is eased with zero speed at both ends, so nothing starts or stops
+// with a jolt, and the seat style is held for the whole rise.
+const SIT = {
+  walkSpeed: 1.95,   // m/s while stepping up to a seat
+  settle: 0.40,      // how far short of the seat the walk stops; the hips cover it
+  turnMin: 0.18,     // turning round to sit
+  turnPerRad: 0.10,
+  lowDur: 0.66,      // hips down onto the seat
+  riseDur: 0.62,     // hips up off the seat
+};
+
+const smoother = (p) => {
+  const t = Math.max(0, Math.min(1, p));
+  return t * t * t * (t * (t * 6 - 15) + 10);
+};
+// walking up to a seat or away from it: a short ramp in, a steady pace, a short
+// ramp out — the way a person crosses the last metre, not a leap
+const walkRamp = (p) => {
+  const a = 0.18;
+  if (p <= 0) return 0;
+  if (p >= 1) return 1;
+  const v = 1 / (1 - a);
+  if (p < a) return (v * p * p) / (2 * a);
+  if (p > 1 - a) return 1 - (v * (1 - p) * (1 - p)) / (2 * a);
+  return v * (a / 2 + (p - a));
+};
+const angleDelta = (from, to) => ((to - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+const angleMix = (from, to, p) => from + angleDelta(from, to) * p;
+
+function updateSitMove(dt) {
+  const m = S.sitMove;
+  if (!m) {
+    S.sitPose = S.sitting ? 1 : 0;
+    return;
+  }
+  m.t += dt;
+  const t = m.t;
+  const walkStep = (px, pz, ground) => {
+    const stepDist = Math.hypot(px - S.pos.x, pz - S.pos.z);
+    S.pos.x = px;
+    S.pos.z = pz;
+    if (stepDist > 1e-5) {
+      S.stride += stepDist * 6.4;
+      if (S.stride - S.lastStep > 2.2) {
+        S.lastStep = S.stride;
+        audio.step(0.45);
+      }
+      S.speed01 += (Math.min(1, (stepDist / Math.max(dt, 1e-4)) / 2.35) - S.speed01) * 0.5;
+    } else {
+      S.speed01 *= Math.max(0, 1 - dt * 10);
+    }
+    return ground + (m.seatY - ground) * m.poseP;
+  };
+
+  if (m.kind === 'sit') {
+    const walkE = m.walkDur > 0 ? Math.min(1, t / m.walkDur) : 1;
+    const turnE = m.turnDur > 0 ? Math.min(1, Math.max(0, (t - m.walkDur) / m.turnDur)) : 1;
+    const lowE = Math.min(1, Math.max(0, (t - m.lowStart) / m.lowDur));
+    m.poseP = smoother(lowE);
+    // position: walk (eased) to the edge of the seat, then cover the last
+    // handspan back onto it while the hips go down
+    const w = walkRamp(walkE);
+    const settleBack = smoother(lowE);
+    const px = m.fromX + (m.walkEndX - m.fromX) * w + (m.x - m.walkEndX) * settleBack;
+    const pz = m.fromZ + (m.walkEndZ - m.fromZ) * w + (m.z - m.walkEndZ) * settleBack;
+    S.pos.y = walkStep(px, pz, world.heightAt(px, pz));
+    // heading: face the seat while walking, then turn away from it to sit
+    S.yaw = (m.walkDur > 0 && t < m.walkDur)
+      ? angleMix(m.fromYaw, m.walkYaw, smoother(Math.min(1, t / 0.22)))
+      : angleMix(m.walkYaw, m.yaw, smoother(turnE));
+    const standing = world.heightAt(S.pos.x, S.pos.z);
+    m.hipY = standing + (m.seatY - VISITOR_METRICS.standHipY - standing) * m.poseP;
+    if (!m.landed && m.poseP > 0.9) {
+      m.landed = true;
+      audio.bowl(m.style === 'floor' ? 196 : 220);
+      showCaption(sitCaption(m.spot));
+    }
+  } else {
+    const riseE = Math.min(1, t / m.riseDur);
+    const turnE = m.turnDur > 0 ? Math.min(1, Math.max(0, (t - m.riseDur) / m.turnDur)) : 1;
+    const stepE = m.stepDur > 0 ? Math.min(1, Math.max(0, (t - m.stepStart) / m.stepDur)) : 1;
+    m.poseP = 1 - smoother(riseE);
+    // position: slip forward out of the seat with the hips, then walk off
+    const out = smoother(riseE);
+    const s = walkRamp(stepE);
+    const px = m.stepFromX + (m.stepToX - m.stepFromX) * out + (m.toX - m.stepToX) * s;
+    const pz = m.stepFromZ + (m.stepToZ - m.stepFromZ) * out + (m.toZ - m.stepToZ) * s;
+    S.pos.y = walkStep(px, pz, world.heightAt(px, pz));
+    S.yaw = m.turnDur > 0
+      ? angleMix(m.yaw, m.walkYaw, smoother(turnE))
+      : m.yaw;
+    const standing = world.heightAt(S.pos.x, S.pos.z);
+    m.hipY = standing + (m.seatY - VISITOR_METRICS.standHipY - standing) * m.poseP;
+  }
+
+  S.sitPose = m.poseP;
+  if (t < m.total) return;
+
+  if (m.kind === 'sit') {
+    S.pos.set(m.x, m.seatY, m.z);
+    S.yaw = m.yaw;
+    S.sitPose = 1;
+    S.sitMove = null;
+  } else {
+    S.pos.set(m.toX, world.heightAt(m.toX, m.toZ), m.toZ);
+    S.yaw = m.turnDur > 0 ? m.walkYaw : m.yaw;
+    S.sitting = null;
+    S.sitPose = 0;
+    S.sitMove = null;
+  }
+  S.speed01 = 0;
+  S.vel.set(0, 0, 0);
+}
 
 /* -------------------------------- start UI -------------------------------- */
 
@@ -1284,7 +1574,8 @@ function tick(now) {
   const t = now / 1000;
 
   stepJourney(dt);
-  if (!S.journey && !S.act) moveBy(dt);
+  updateSitMove(dt);
+  if (!S.journey && !S.act && !S.sitMove) moveBy(dt);
   else if (S.act) {
     S.speed01 *= Math.max(0, 1 - dt * 8);
     S.vel.set(0, 0, 0);
@@ -1345,9 +1636,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b21';
+window.__build = 'b22';
 window.__courtyard = {
-  build: 'b21', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b22', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS,
 };
 
@@ -1361,7 +1652,8 @@ window.__advance = (seconds, dt = 0.05) => {
   for (let i = 0; i < steps; i += 1) {
     const t = performance.now() / 1000 + i * dt;
     stepJourney(dt);
-    if (!S.journey && !S.act) moveBy(dt);
+    updateSitMove(dt);
+    if (!S.journey && !S.act && !S.sitMove) moveBy(dt);
     else if (S.act) { S.speed01 *= Math.max(0, 1 - dt * 8); S.vel.set(0, 0, 0); }
     updateAct(dt);
     applyPose(dt);
