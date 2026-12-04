@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b23';
-import { createTextures } from './textures.js?v=b23';
-import { buildWorld } from './world.js?v=b23';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b23';
-import { AudioEngine } from './audio.js?v=b23';
+import * as THREE from './three.module.js?v=b24';
+import { createTextures } from './textures.js?v=b24';
+import { buildWorld } from './world.js?v=b24';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b24';
+import { AudioEngine } from './audio.js?v=b24';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -119,7 +119,7 @@ function updateAura(dt, t) {
   auraLevel += (want - auraLevel) * Math.min(1, dt * 3.2);
   aura.visible = auraLevel > 0.02;
   if (!aura.visible) return;
-  aura.position.set(S.pos.x, world.heightAt(S.pos.x, S.pos.z) + 0.015, S.pos.z);
+  aura.position.set(S.pos.x, world.heightAt(S.pos.x, S.pos.z, S.pos.y) + 0.015, S.pos.z);
   const ring = auraParts.ring;
   ring.scale.setScalar(1 + 0.06 * Math.sin(t * 1.6));
   ring.rotation.z = t * 0.22;
@@ -149,6 +149,7 @@ const S = {
   camFocusY: 1.1,
   camLift: 0,
   stride: 0,
+  visY: 0,
   speed01: 0,
   sitting: null,
   sitMove: null,
@@ -361,7 +362,7 @@ function clearDistance(yaw, dist) {
     const px = camTarget.x + dx * dist * t;
     const pz = camTarget.z + dz * dist * t;
     const py = camTarget.y + totalY * t;
-    return py < world.heightAt(px, pz) + 0.38 || world.camBlocked(px, py, pz, 0.14);
+    return py < world.heightAt(px, pz, py) + 0.38 || world.camBlocked(px, py, pz, 0.14);
   };
   const stepT = 0.16 / Math.max(0.25, dist);
   let lo = 0;
@@ -451,7 +452,7 @@ function updateCamera(dt, snap = false) {
     camTarget.y + Math.sin(S.camPitch) * use + 0.45 + S.camLift,
     camTarget.z - Math.cos(yaw) * use * cosP,
   );
-  const groundHere = world.heightAt(camWanted.x, camWanted.z);
+  const groundHere = world.heightAt(camWanted.x, camWanted.z, camWanted.y);
   camWanted.y = Math.max(camWanted.y, Math.max(groundHere, camTarget.y - 1.0) + 0.45);
 
   // The view never leaves the grounds: past the boundary there is nothing but
@@ -766,11 +767,20 @@ function applyPose(dt) {
   visitor.skirt.position.y = -sitLotus * 0.01;
 
   // hip height: standing, crouching, sitting on a seat, or travelling between
-  // the two — the transition hands over the exact height of the hips each frame
+  // the two — the transition hands over the exact height of the hips each frame.
+  // Walking up the roof stair lifts the feet one 23 cm tread at a time; a short,
+  // quick spring on the way up (and a softer one down) keeps the body on the
+  // stone instead of popping the whole figure a step at a time.
+  if (S.sitMove || S.sitting) S.visY = S.pos.y;
+  else {
+    const k = S.pos.y > S.visY ? 26 : 12;
+    S.visY += (S.pos.y - S.visY) * (1 - Math.exp(-k * Math.max(dt, 0.001)));
+    if (Math.abs(S.pos.y - S.visY) < 0.002) S.visY = S.pos.y;
+  }
   const hipDrop = crouch * 0.16;
   const rootY = S.sitMove ? S.sitMove.hipY
     : S.sitting ? S.sitting.seatY - VISITOR_METRICS.standHipY
-    : S.pos.y - hipDrop;
+    : S.visY - hipDrop;
   visitor.root.position.set(S.pos.x, rootY, S.pos.z);
   if (S.sitMove) {
     // during a sit or a stand the heading is set by the transition itself
@@ -792,6 +802,7 @@ function applyPose(dt) {
 
 function zoneName() {
   const x = S.pos.x, z = S.pos.z;
+  if (S.pos.y > 3.4 && S.pos.z > 0.2 && Math.abs(S.pos.x) < 6.85) return 'Roof Terrace';
   if (z > 13.4) return 'Hill Terrace';
   if (x < -8.4) return 'Flower Garden';
   if (Math.abs(x) < 6.9 && z > 0.2 && z < 11.2) return 'Lamp Hall';
@@ -817,7 +828,7 @@ function cancelJourney() {
 function startJourney(stand, then) {
   if (S.sitMove) return false;
   if (S.sitting) { standUp(); return false; }
-  const path = world.findPath({ x: S.pos.x, z: S.pos.z }, stand);
+  const path = world.findPath({ x: S.pos.x, z: S.pos.z }, stand, S.pos.y);
   if (!path || !path.length) {
     then?.();
     return false;
@@ -847,7 +858,7 @@ function stepJourney(dt) {
   const step = speed * dt;
   S.pos.x += (dx / dist) * step;
   S.pos.z += (dz / dist) * step;
-  S.pos.y = world.heightAt(S.pos.x, S.pos.z);
+  S.pos.y = world.heightAt(S.pos.x, S.pos.z, S.pos.y);
   S.yaw = Math.atan2(dx, dz);
   S.speed01 = Math.min(1, speed / travel.speed);
   S.stride += step * 6.4;
@@ -882,15 +893,15 @@ function moveBy(dt) {
   const dz = S.vel.z * dt;
   if (Math.abs(dx) > 0.00001) {
     const nx = S.pos.x + dx;
-    if (!world.blocked(nx, S.pos.z, 0.24)) S.pos.x = nx;
+    if (!world.blocked(nx, S.pos.z, 0.24, S.pos.y)) S.pos.x = nx;
     else S.vel.x *= 0.2;
   }
   if (Math.abs(dz) > 0.00001) {
     const nz = S.pos.z + dz;
-    if (!world.blocked(S.pos.x, nz, 0.24)) S.pos.z = nz;
+    if (!world.blocked(S.pos.x, nz, 0.24, S.pos.y)) S.pos.z = nz;
     else S.vel.z *= 0.2;
   }
-  S.pos.y = world.heightAt(S.pos.x, S.pos.z);
+  S.pos.y = world.heightAt(S.pos.x, S.pos.z, S.pos.y);
 
   const speedNow = Math.hypot(S.vel.x, S.vel.z);
   const wasWalking = S.speed01 > 0.05;
@@ -929,7 +940,7 @@ function tapGround(clientX, clientY) {
   for (const h of [0.42, 1.25, 0]) {
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -h);
     if (ray.ray.intersectPlane(plane, point)) {
-      if (Math.abs(world.heightAt(point.x, point.z) - h) < 0.25) { hit = point.clone(); break; }
+      if (Math.abs(world.heightAt(point.x, point.z, S.pos.y) - h) < 0.25) { hit = point.clone(); break; }
       if (!hit) hit = point.clone();
     }
   }
@@ -965,7 +976,7 @@ function actionLabel(st) {
     case 'flowers': return S.offered.get('flowers') ? 'Gather the flowers' : 'Offer flowers';
     case 'altar': return offerLevel(st) >= 3 ? 'Stand before the flowers' : 'Lay marigolds at the shrine';
     case 'offer': return offerLevel(st) >= 3 ? 'Stand before the flowers' : 'Offer marigolds';
-    case 'lamp': return isLampOn(st) ? 'Rest by the lamps' : 'Light the lamp';
+    case 'lamp': return isLampOn(st) ? (st.toggle ? 'Put out the lamp' : 'Rest by the lamps') : 'Light the lamp';
     case 'incense': return isIncenseOn(st) ? 'Stand in the incense' : 'Light incense';
     case 'water': return 'Touch the water';
     case 'diya': return 'Float a clay lamp';
@@ -982,6 +993,10 @@ let currentAction = null;
 function nearestStation() {
   let best = null;
   for (const st of STATIONS) {
+    // a cushion four metres overhead is not "nearby": every station knows which
+    // floor it lives on, so the roof and the hall never offer each other's actions
+    const level = st.level ?? 0;
+    if (Math.abs(level - S.pos.y) > 1.2) continue;
     const d = Math.hypot(S.pos.x - st.stand.x, S.pos.z - st.stand.z);
     if (!best || d < best.d) best = { st, d };
   }
@@ -1078,6 +1093,11 @@ function beginAction(target) {
     return;
   }
   if (st.action === 'lamp' && isLampOn(st)) {
+    if (st.toggle) {
+      // the terrace lamp is the one light a visitor can put out again
+      S.act = { id: 'lampOut', st, t: 0, dur: 1.6, label: 'Putting out the lamp', fired: 0 };
+      return;
+    }
     openPause('Rest by the lamps', 'The flames lean and settle. Breathe with them for a moment before walking on.');
     return;
   }
@@ -1087,7 +1107,7 @@ function beginAction(target) {
   }
   const durations = {
     bell: 2.1, bellHall: 1.9, eave: 2.3, flowers: 1.6, altar: 2.0, offer: 1.8,
-    lamp: 1.8, incense: 2.2, water: 1.9, diya: 2.6, ribbon: 2.2, wave: 2.8, namaste: 3.0,
+    lamp: 1.8, lampOut: 1.6, incense: 2.2, water: 1.9, diya: 2.6, ribbon: 2.2, wave: 2.8, namaste: 3.0,
   };
   S.act = { id: st.action, st, t: 0, dur: durations[st.action] || 1.4, label: actionLabel(st), fired: 0 };
 }
@@ -1124,8 +1144,11 @@ function startStand(seat, opt = {}) {
   const dz = stand.z - S.pos.z;
   const dist = Math.hypot(dx, dz);
   const outYaw = dist > 0.02 ? Math.atan2(dx, dz) : (seat.yaw ?? S.yaw);
-  // step out from the seat first (a handspan), then walk the rest of the way
-  const settle = Math.min(dist, seat.style === 'floor' ? 0.06 : SIT.settle);
+  // A tall stool is left the other way round: one clear step forward out of it
+  // first, still at seat height, and only then the knees unbend and she sinks
+  // down beside it. A low bench keeps the old handspan.
+  const tall = seat.seatY - world.heightAt(S.pos.x, S.pos.z, S.pos.y) > 0.45;
+  const settle = Math.min(dist, seat.style === 'floor' ? 0.06 : (tall ? 1.1 : SIT.settle));
   const stepFromX = S.pos.x;
   const stepFromZ = S.pos.z;
   const stepToX = dist > 1e-4 ? stepFromX + (dx / dist) * settle : stepFromX;
@@ -1134,18 +1157,19 @@ function startStand(seat, opt = {}) {
   const stepDur = stepDist > 0.02 ? Math.max(0.16, stepDist / SIT.walkSpeed) : 0;
   const dYaw = Math.abs(angleDelta(seat.yaw ?? S.yaw, outYaw));
   const turnDur = dist > 0.05 && dYaw > 0.02 ? SIT.turnMin + SIT.turnPerRad * dYaw : 0;
-  const riseDur = SIT.riseDur;
+  const riseDur = SIT.riseDur + (tall ? 0.38 : 0);
   const stepStart = riseDur + turnDur * 0.5;
   S.sitMove = {
     kind: 'stand', t: 0,
     x: stepFromX, z: stepFromZ,
     toX: stand.x, toZ: stand.z,
     stepFromX, stepFromZ, stepToX, stepToZ,
-    riseDur, turnDur, stepDur, stepStart,
+    riseDur, turnDur, stepDur, stepStart, tall,
     walkYaw: outYaw,
     yaw: seat.yaw ?? S.yaw,
     seatY: seat.seatY,
-    poseP: 1, hipY: seat.seatY - VISITOR_METRICS.standHipY,
+    poseP: 1, heightP: 1,
+    hipY: seat.seatY - VISITOR_METRICS.standHipY,
     total: Math.max(riseDur + turnDur, stepStart + stepDur) + 0.0001,
     walkOut: !!opt.walkOut,
     style: S.lastSitStyle,
@@ -1163,6 +1187,7 @@ function sitCaption(spot) {
     bench: 'You sit down and let the courtyard go quiet.',
     pondbench: 'The pool holds the last of the light. You sit and watch it.',
     hillseat: 'The ridges go violet one after another. You watch them from the stone seat.',
+    roof: 'High on the roof, the garden and the pool lie small below. The lamps come on in the courtyard.',
     floor: 'You settle down where you stand. The evening gathers around you.',
   };
   return lines[spot] || 'You sit and rest a while.';
@@ -1195,9 +1220,14 @@ function sitOn(seat) {
   const dz = seated.z - fromZ;
   const dist = Math.hypot(dx, dz);
   const walkYaw = dist > 0.02 ? Math.atan2(dx, dz) : fromYaw;
-  // walk to the seat and stop a handspan short of it; the hips cover that last
-  // bit on the way down, so she steps to the edge and settles back onto it
-  const settle = Math.min(dist, isFloor ? 0.06 : SIT.settle);
+  // A low bench is walked to and settled back onto in one motion. A tall stool
+  // is different: she stops clear of its outer rim, rises to the seat's height
+  // first and only then slides back over it, so her body never passes through
+  // the drum itself. The same order, reversed, gets her off again.
+  const groundY = world.heightAt(fromX, fromZ, S.pos.y);
+  const tall = !isFloor && (seated.seatY - groundY) > 0.45;
+  const settleWant = seat.settle ?? (isFloor ? 0.06 : (tall ? 1.1 : SIT.settle));
+  const settle = Math.min(dist, settleWant);
   const walkEndX = dist > 1e-4 ? seated.x - (dx / dist) * settle : seated.x;
   const walkEndZ = dist > 1e-4 ? seated.z - (dz / dist) * settle : seated.z;
   const walkDist = Math.max(0, dist - settle);
@@ -1205,6 +1235,7 @@ function sitOn(seat) {
   const dYaw = Math.abs(angleDelta(walkYaw, yaw));
   const turnDur = dYaw > 0.02 ? SIT.turnMin + SIT.turnPerRad * dYaw : 0;
   const lowStart = walkDur + turnDur * 0.5;
+  const lowDur = SIT.lowDur + (tall ? 0.42 : 0);
   S.sitting = seated;
   S.sitStyle = isFloor ? 'floor' : 'bench';
   S.lastSitStyle = S.sitStyle;
@@ -1213,10 +1244,10 @@ function sitOn(seat) {
     kind: 'sit', t: 0,
     fromX, fromZ, fromYaw, walkYaw,
     walkDur, walkEndX, walkEndZ,
-    turnDur, lowStart, lowDur: SIT.lowDur,
-    total: Math.max(walkDur + turnDur, lowStart + SIT.lowDur) + 0.0001,
+    turnDur, lowStart, lowDur, tall,
+    total: Math.max(walkDur + turnDur, lowStart + lowDur) + 0.0001,
     x: seated.x, z: seated.z, yaw, seatY: seated.seatY,
-    poseP: 0, hipY: world.heightAt(fromX, fromZ), landed: false,
+    poseP: 0, heightP: 0, hipY: groundY, landed: false,
     spot: seat.spot || 'bench', style: S.sitStyle,
   };
   S.vel.set(0, 0, 0);
@@ -1237,7 +1268,7 @@ function sitHere() {
   if (S.sitMove) return;
   if (S.sitting) { standUp(); return; }
   if (S.act || S.journey) return;
-  const ground = world.heightAt(S.pos.x, S.pos.z);
+  const ground = world.heightAt(S.pos.x, S.pos.z, S.pos.y);
   S.pos.y = ground;
   sitOn({
     x: S.pos.x, z: S.pos.z, seatY: ground + 0.23, yaw: S.yaw, camYaw: S.camYaw,
@@ -1309,9 +1340,19 @@ function updateAct(dt) {
       world.setLamp(stId, true);
       audio.flame();
       audio.chime(stId === 'lamp' ? 523 : 494);
-      showCaption(stId === 'lamp'
-        ? 'The shrine wakes one flame at a time.'
-        : 'Flames climb the brass stand.');
+      showCaption(stId === 'roofLamp'
+        ? 'The terrace lamp wakes and lays a warm pool over the paving.'
+        : (stId === 'lamp'
+          ? 'The shrine wakes one flame at a time.'
+          : 'Flames climb the brass stand.'));
+    });
+  } else if (id === 'lampOut') {
+    at(0.5, () => {
+      const stId = st ? st.id : 'roofLamp';
+      S.lampOn.delete(stId);
+      world.setLamp(stId, false);
+      audio.rustle(0.3);
+      showCaption('You pinch the wick out. The roof settles into the dusk.');
     });
   } else if (id === 'incense') {
     at(0.75, () => {
@@ -1368,7 +1409,7 @@ function updateAct(dt) {
   if (t >= act.dur) {
     if (id === 'bell') world.bellRope.position.y = 0;
     S.act = null;
-    if (id === 'lamp' && !S.sitHintShown) {
+    if (id === 'lamp' && st && st.id === 'lamp' && !S.sitHintShown) {
       S.sitHintShown = true;
       setTimeout(() => {
         if (!dialog.open && S.started) {
@@ -1464,27 +1505,29 @@ function updateSitMove(dt) {
     } else {
       S.speed01 *= Math.max(0, 1 - dt * 10);
     }
-    return ground + (m.seatY - ground) * m.poseP;
+    return ground + (m.seatY - ground) * (m.heightP ?? m.poseP);
   };
 
   if (m.kind === 'sit') {
     const walkE = m.walkDur > 0 ? Math.min(1, t / m.walkDur) : 1;
     const turnE = m.turnDur > 0 ? Math.min(1, Math.max(0, (t - m.walkDur) / m.turnDur)) : 1;
     const lowE = Math.min(1, Math.max(0, (t - m.lowStart) / m.lowDur));
+    // a low seat: the hips go down as she slides back onto it. A tall one: the
+    // hips reach the seat's height while she is still clear of it, and only
+    // then does she settle back over it (and stands back up the same way).
+    m.heightP = m.tall ? smoother(Math.min(1, lowE / 0.55)) : smoother(lowE);
     m.poseP = smoother(lowE);
-    // position: walk (eased) to the edge of the seat, then cover the last
-    // handspan back onto it while the hips go down
     const w = walkRamp(walkE);
-    const settleBack = smoother(lowE);
+    const settleBack = m.tall ? smoother(Math.max(0, Math.min(1, (lowE - 0.4) / 0.6))) : smoother(lowE);
     const px = m.fromX + (m.walkEndX - m.fromX) * w + (m.x - m.walkEndX) * settleBack;
     const pz = m.fromZ + (m.walkEndZ - m.fromZ) * w + (m.z - m.walkEndZ) * settleBack;
-    S.pos.y = walkStep(px, pz, world.heightAt(px, pz));
+    S.pos.y = walkStep(px, pz, world.heightAt(px, pz, S.pos.y));
     // heading: face the seat while walking, then turn away from it to sit
     S.yaw = (m.walkDur > 0 && t < m.walkDur)
       ? angleMix(m.fromYaw, m.walkYaw, smoother(Math.min(1, t / 0.22)))
       : angleMix(m.walkYaw, m.yaw, smoother(turnE));
-    const standing = world.heightAt(S.pos.x, S.pos.z);
-    m.hipY = standing + (m.seatY - VISITOR_METRICS.standHipY - standing) * m.poseP;
+    const standing = world.heightAt(S.pos.x, S.pos.z, S.pos.y);
+    m.hipY = standing + (m.seatY - VISITOR_METRICS.standHipY - standing) * (m.heightP ?? m.poseP);
     if (!m.landed && m.poseP > 0.9) {
       m.landed = true;
       audio.bowl(m.style === 'floor' ? 196 : 220);
@@ -1494,18 +1537,19 @@ function updateSitMove(dt) {
     const riseE = Math.min(1, t / m.riseDur);
     const turnE = m.turnDur > 0 ? Math.min(1, Math.max(0, (t - m.riseDur) / m.turnDur)) : 1;
     const stepE = m.stepDur > 0 ? Math.min(1, Math.max(0, (t - m.stepStart) / m.stepDur)) : 1;
+    m.heightP = m.tall ? 1 - smoother(Math.max(0, Math.min(1, (riseE - 0.42) / 0.58))) : 1 - smoother(riseE);
     m.poseP = 1 - smoother(riseE);
     // position: slip forward out of the seat with the hips, then walk off
-    const out = smoother(riseE);
+    const out = m.tall ? smoother(Math.min(1, riseE / 0.55)) : smoother(riseE);
     const s = walkRamp(stepE);
     const px = m.stepFromX + (m.stepToX - m.stepFromX) * out + (m.toX - m.stepToX) * s;
     const pz = m.stepFromZ + (m.stepToZ - m.stepFromZ) * out + (m.toZ - m.stepToZ) * s;
-    S.pos.y = walkStep(px, pz, world.heightAt(px, pz));
+    S.pos.y = walkStep(px, pz, world.heightAt(px, pz, S.pos.y));
     S.yaw = m.turnDur > 0
       ? angleMix(m.yaw, m.walkYaw, smoother(turnE))
       : m.yaw;
-    const standing = world.heightAt(S.pos.x, S.pos.z);
-    m.hipY = standing + (m.seatY - VISITOR_METRICS.standHipY - standing) * m.poseP;
+    const standing = world.heightAt(S.pos.x, S.pos.z, S.pos.y);
+    m.hipY = standing + (m.seatY - VISITOR_METRICS.standHipY - standing) * (m.heightP ?? m.poseP);
   }
 
   S.sitPose = m.poseP;
@@ -1517,7 +1561,7 @@ function updateSitMove(dt) {
     S.sitPose = 1;
     S.sitMove = null;
   } else {
-    S.pos.set(m.toX, world.heightAt(m.toX, m.toZ), m.toZ);
+    S.pos.set(m.toX, world.heightAt(m.toX, m.toZ, S.pos.y), m.toZ);
     S.yaw = m.turnDur > 0 ? m.walkYaw : m.yaw;
     S.sitting = null;
     S.sitPose = 0;
@@ -1642,7 +1686,7 @@ function tick(now) {
 
 function boot() {
   resize();
-  S.pos.y = world.heightAt(S.pos.x, S.pos.z);
+  S.pos.y = world.heightAt(S.pos.x, S.pos.z, 0);
   updateCamera(0.016, true);
   visitor.root.position.set(S.pos.x, 0, S.pos.z);
   loadingEl.classList.add('gone');
@@ -1651,10 +1695,10 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b23';
+window.__build = 'b24';
 window.__courtyard = {
-  build: 'b23', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
-  setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS,
+  build: 'b24', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
 };
 
 // Render one frame and hand back the pixels. Headless Chromium on a software
@@ -1687,7 +1731,7 @@ window.__camProbe = (opt = {}) => {
     x0 = 0, z0 = 0, x1 = x0, z1 = z0, yaw0 = 0, yaw1 = yaw0,
     seconds = 4, dt = 1 / 60,
   } = opt;
-  S.pos.set(x0, world.heightAt(x0, z0), z0);
+  S.pos.set(x0, world.heightAt(x0, z0, 0), z0);
   S.yaw = yaw0;
   S.camYaw = yaw0;
   S.camYawOff = 0;
@@ -1701,7 +1745,7 @@ window.__camProbe = (opt = {}) => {
     const t = i / steps;
     S.pos.x = x0 + (x1 - x0) * t;
     S.pos.z = z0 + (z1 - z0) * t;
-    S.pos.y = world.heightAt(S.pos.x, S.pos.z);
+    S.pos.y = world.heightAt(S.pos.x, S.pos.z, S.pos.y);
     S.camYaw = yaw0 + (yaw1 - yaw0) * t;
     updateCamera(dt);
     out.push([

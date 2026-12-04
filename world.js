@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b23';
-import { repeat } from './textures.js?v=b23';
+import * as THREE from './three.module.js?v=b24';
+import { repeat } from './textures.js?v=b24';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -12,6 +12,36 @@ import { repeat } from './textures.js?v=b23';
  * ------------------------------------------------------------------------- */
 
 export const BOUNDS = { minX: -17.4, maxX: 17.4, minZ: -17.6, maxZ: 20.4 };
+
+/* --------------------------- the roof terrace (b24) --------------------------- *
+ * The hall roof is now a place you can walk: a paved deck laid flush with the
+ * cornice (whose top face is at 4.45), a stone stair climbing its west flank
+ * from the courtyard, and a carved balustrade round the rim. Because the world
+ * is a height map, the deck is a second storey that overlaps the hall below, so
+ * heights are resolved against the visitor's own feet (`heightAt(x, z, yRef)`) —
+ * the roof only counts when she is already up there.
+ */
+export const ROOF = {
+  minX: -6.7, maxX: 6.7, minZ: -0.80, maxZ: 11.00, y: 4.45,
+  // the walkable rectangle: the cornice's top face, stopping short of the front
+  // parapet band (its crown owns z -0.8 … 0.3) and of the rim balustrade
+  runMinX: -6.72, runMaxX: 6.72, runMinZ: 0.30, runMaxZ: 10.55,
+};
+const STAIR_STEPS = 19;
+const STAIR_RISE = ROOF.y / STAIR_STEPS;      // 0.234 m a riser
+const STAIR_Z_BOT = -4.60;
+// the low dais the two terrace cushions sit on (a standable step, so the sit
+// transition and a visitor walking up to it agree on the height)
+export const ROOF_DAIS = { minX: -1.52, maxX: 1.52, minZ: 0.36, maxZ: 1.12, y: ROOF.y + 0.45 };
+const STAIR_Z_TOP = 2.00;
+const STAIR_TREAD = (STAIR_Z_TOP - STAIR_Z_BOT) / STAIR_STEPS;  // 0.39 m a tread
+export const STAIR = {
+  minX: -8.10, maxX: -6.70, zBot: STAIR_Z_BOT, zTop: STAIR_Z_TOP,
+  steps: STAIR_STEPS, rise: STAIR_RISE, tread: STAIR_TREAD,
+  // where the flight's inner balustrade stops: above this the top steps open
+  // straight onto the cornice and the deck, so the visitor can step off
+  innerGuardZ: 1.30,
+};
 
 const rand = (() => {
   let s = 1234567;
@@ -134,9 +164,11 @@ export function buildWorld(scene, T, renderer) {
 
   // Colliders carry the height of the thing that blocks, so the camera can tell
   // a knee-high balustrade from a full wall. `top` is the absolute world height
-  // the obstacle reaches; nav walking ignores it (as before), the camera reads it.
-  const circle = (x, z, r, top = 99) => world.colliders.circles.push({ x, z, r, top });
-  const rect = (minX, maxX, minZ, maxZ, top = 99) => world.colliders.rects.push({ minX, maxX, minZ, maxZ, top });
+  // the obstacle reaches; `base` is where it starts (a roof balustrade lives at
+  // 4.45 … 5.45 and must not fence off the lane underneath). Nav walking reads
+  // both against the visitor's feet, the camera reads both against its lens.
+  const circle = (x, z, r, top = 99, base = 0) => world.colliders.circles.push({ x, z, r, top, base });
+  const rect = (minX, maxX, minZ, maxZ, top = 99, base = 0) => world.colliders.rects.push({ minX, maxX, minZ, maxZ, top, base });
 
   // A footprint for something that stands turned on the spot. The nav only knows
   // axis-aligned rects, so a bench turned a quarter turn must swap its sides —
@@ -540,7 +572,9 @@ export function buildWorld(scene, T, renderer) {
     return g;
   }
   for (const z of [-4.2, -8.4, -12.6]) {
-    lanternPost(-6.9, z);
+    // the west row starts further back: the roof stair stands where the first
+    // post used to be, so the corner is marked by the flight itself
+    if (z !== -4.2) lanternPost(-6.9, z);
     lanternPost(6.9, z);
   }
 
@@ -1145,6 +1179,303 @@ export function buildWorld(scene, T, renderer) {
       temple.add(instanced(new THREE.BoxGeometry(0.14, 0.2, 0.14), M.carvedDeep, items, { cast: false }));
     }
 
+    /* ------------------------- the roof terrace (b24) ------------------------- *
+     * The cornice's top is at 4.45; the roof slab's at 4.24. A paved deck fills
+     * the 0.21 between them inside the cornice, so the whole roof reads as one
+     * level floor, flush with the base of the front parapet. A carved balustrade
+     * runs round the rim, the west stair arrives at the front-left corner, and
+     * two cushions face the courtyard from the front parapet.
+     */
+    const ROOF_Y = ROOF.y;
+    {
+      // The cornice's top face (4.45) is the floor already; a thin paving slab on
+      // top of it gives the terrace its own stone, flush with the parapet's foot.
+      const paving = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.02, 11.7), M.floor);
+      paving.position.set(0, ROOF_Y - 0.01, 5.10);
+      paving.receiveShadow = true;
+      temple.add(paving);
+      // shallow border inlay, so the deck does not read as a plain slab
+      for (const [w, d, x, z] of [
+        [11.4, 0.14, 0, 0.95], [11.4, 0.14, 0, 10.0],
+        [0.14, 9.0, -5.85, 5.45], [0.14, 9.0, 5.85, 5.45],
+      ]) {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), M.carvedDeep);
+        strip.position.set(x, ROOF_Y + 0.006, z);
+        temple.add(strip);
+      }
+
+      // ---- balustrade / parapet round the rim (posts, rail, low panels) ----
+      // Kept low on purpose: the visitor is small, and a chest-high rail on this
+      // roof would be a wall at her eye line — she could not look down over the
+      // garden or the pool. 0.64 m still reads as a proper parapet.
+      const B_T = ROOF_Y + 0.64;              // top of the carved rail
+      const posts = [];
+      const addPost = (x, z) => posts.push({ x, y: ROOF_Y + 0.33, z });
+      const rail = (w, d, x, z) => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(w, 0.11, d), M.carved);
+        beam.position.set(x, B_T - 0.055, z);
+        beam.castShadow = true;
+        temple.add(beam);
+      };
+      const panel = (w, d, x, z) => {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.26, d), M.stoneWarm);
+        p.position.set(x, ROOF_Y + 0.30, z);
+        p.receiveShadow = true;
+        temple.add(p);
+      };
+      // west rim: the front length (down to the stair gap) and the back length
+      for (const [z0, z1] of [[0.30, 1.28], [2.06, 10.70]]) {
+        const zc = (z0 + z1) / 2;
+        for (let z = z0 + 0.2; z < z1; z += 1.32) addPost(-6.50, Math.min(z, z1 - 0.12));
+        addPost(-6.50, z1 - 0.12);
+        rail(0.16, z1 - z0, -6.50, zc);
+        panel(0.12, z1 - z0 - 0.16, -6.50, zc);
+      }
+      // east rim
+      {
+        for (let z = 0.5; z < 10.7; z += 1.32) addPost(6.50, z);
+        addPost(6.50, 10.58);
+        rail(0.16, 10.40, 6.50, 5.50);
+        panel(0.12, 10.24, 6.50, 5.50);
+      }
+      // back rim, either side of the tower
+      for (const [x0, x1] of [[-6.50, -2.58], [2.58, 6.50]]) {
+        const xc = (x0 + x1) / 2;
+        for (let x = x0 + 0.25; x < x1; x += 1.3) addPost(x, 10.58);
+        rail(x1 - x0, 0.16, xc, 10.58);
+        panel(x1 - x0 - 0.16, 0.12, xc, 10.58);
+      }
+      // the corner posts, brass-capped like the hill terrace
+      addPost(-6.50, 0.42); addPost(6.50, 0.42);
+      temple.add(instanced(new THREE.BoxGeometry(0.2, 0.66, 0.2), M.carved, posts));
+      temple.add(instanced(new THREE.SphereGeometry(0.1, 8, 6), M.brass, posts.map((p) => ({ x: p.x, y: ROOF_Y + 0.70, z: p.z }))));
+
+      // colliders: the front parapet band and the three new rails.
+      // (the shikhara's own footprint is fenced further down with the tower)
+      rect(-6.58, 6.58, -0.85, 0.32, B_T + 0.1, ROOF_Y);
+      rect(-6.60, -6.40, 0.30, 1.30, B_T + 0.1, ROOF_Y);
+      rect(-6.60, -6.40, 2.04, 10.70, B_T + 0.1, ROOF_Y);
+      rect(6.40, 6.60, 0.30, 10.70, B_T + 0.1, ROOF_Y);
+      rect(-6.60, -2.55, 10.48, 10.70, B_T + 0.1, ROOF_Y);
+      rect(2.55, 6.60, 10.48, 10.70, B_T + 0.1, ROOF_Y);
+
+      // ---- the viewing seat: a low carved dais against the front parapet ----
+      // Set right against the rail, not out in the middle of the deck: the
+      // visitor is small, and from here she can look straight down over the
+      // carved crown at the courtyard, the garden and the pool.
+      {
+        const dais = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.45, 0.72), M.carved);
+        dais.position.set(0, ROOF_Y + 0.225, 0.74);
+        dais.castShadow = true;
+        dais.receiveShadow = true;
+        temple.add(dais);
+        const step = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.08, 0.84), M.stoneWarm);
+        step.position.set(0, ROOF_Y + 0.04, 0.74);
+        temple.add(step);
+        // petals carved along the face that looks out over the courtyard
+        const petals = [];
+        for (let i = 0; i < 9; i += 1) {
+          petals.push({ x: -1.28 + i * 0.32, y: ROOF_Y + 0.30, z: 1.11, rx: Math.PI / 2, s: 0.85 });
+        }
+        temple.add(instanced(new THREE.TorusGeometry(0.085, 0.016, 5, 12), M.carvedDeep, petals, { cast: false }));
+        // the two floor cushions on top: their tops are what she sits on
+        for (const sx of [-0.78, 0.78]) {
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.06, 20), M.carvedDeep);
+          base.position.set(sx, ROOF_Y + 0.48, 0.74);
+          temple.add(base);
+          const cushion = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.44, 0.46, 0.14, 20),
+            std({ map: repeat(T.fabric, 2, 2), color: 0xb8643c, roughness: 0.95 }),
+          );
+          cushion.position.set(sx, ROOF_Y + 0.58, 0.74);
+          cushion.castShadow = true;
+          temple.add(cushion);
+          const rim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.022, 6, 24), std({ color: 0xe0b26a, roughness: 0.7 }));
+          rim.rotation.x = Math.PI / 2;
+          rim.position.set(sx, ROOF_Y + 0.62, 0.74);
+          temple.add(rim);
+        }
+      }
+
+      // ---- a standing brass lamp on the terrace, lit from the app ----
+      {
+        const lx = -3.7, lz = 1.45;
+        temple.add(lathe([[0.3, 0], [0.32, 0.06], [0.2, 0.16], [0.11, 0.42]], 12, M.brass, { x: lx, y: ROOF_Y, z: lz }));
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 1.25, 8), M.brass);
+        pole.position.set(lx, ROOF_Y + 1.0, lz);
+        pole.castShadow = true;
+        temple.add(pole);
+        for (let i = 0; i < 3; i += 1) {
+          const ringT = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 5, 12), M.brass);
+          ringT.rotation.x = Math.PI / 2;
+          ringT.position.set(lx, ROOF_Y + 0.5 + i * 0.32, lz);
+          temple.add(ringT);
+        }
+        // a pierced shade and a crown, mirroring the hall's hanging lamps
+        const shade = lathe([[0.02, 0], [0.06, 0.06], [0.24, 0.26], [0.3, 0.44], [0.22, 0.47]], 14, M.brass, { x: lx, y: ROOF_Y + 1.55, z: lz });
+        shade.castShadow = true;
+        temple.add(shade);
+        const petals = [];
+        for (let i = 0; i < 8; i += 1) {
+          petals.push({ x: lx + Math.cos((i / 8) * 6.283) * 0.26, y: ROOF_Y + 1.60, z: lz + Math.sin((i / 8) * 6.283) * 0.26 });
+        }
+        temple.add(instanced(new THREE.BoxGeometry(0.06, 0.22, 0.02), M.carvedDeep, petals, { cast: false }));
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.35 }));
+        bulb.position.set(lx, ROOF_Y + 1.78, lz);
+        temple.add(bulb);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb060, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+        glow.position.set(lx, ROOF_Y + 1.80, lz);
+        glow.scale.setScalar(1.4);
+        temple.add(glow);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.halo, color: 0xffb066, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+        halo.position.set(lx, ROOF_Y + 1.82, lz);
+        halo.scale.setScalar(2.6);
+        temple.add(halo);
+        const light = new THREE.PointLight(0xffb066, 0, 10, 2);
+        light.position.set(lx, ROOF_Y + 1.78, lz);
+        temple.add(light);
+        hall.lampClusters.roofLamp = {
+          level: 0, flames: [{ mesh: bulb, glow }], halo, light, x: lx, y: ROOF_Y + 1.78, z: lz,
+        };
+        circle(lx, lz, 0.34, ROOF_Y + 0.9, ROOF_Y);
+      }
+
+      // ---- marigolds in terracotta pots along the parapet ----
+      {
+        for (const px of [-5.35, 4.15, 5.25]) {
+          const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.32, 12), M.terra);
+          pot.position.set(px, ROOF_Y + 0.16, 0.62);
+          pot.castShadow = true;
+          temple.add(pot);
+          const leaves = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), M.leafDark);
+          leaves.position.set(px, ROOF_Y + 0.4, 0.62);
+          leaves.scale.set(1, 0.7, 1);
+          temple.add(leaves);
+          const blooms = [];
+          for (let i = 0; i < 5; i += 1) {
+            const a = (i / 5) * 6.283;
+            blooms.push({ x: px + Math.cos(a) * 0.13, y: ROOF_Y + 0.5 + (i % 2) * 0.05, z: 0.62 + Math.sin(a) * 0.13, s: 0.85 });
+          }
+          temple.add(instanced(new THREE.SphereGeometry(0.075, 7, 5), M.marigold, blooms, { cast: false }));
+          circle(px, 0.62, 0.22, ROOF_Y + 0.55, ROOF_Y);
+        }
+      }
+
+      // ---- a small brass censer by the lamp (decorative; the smoke is quiet) ----
+      {
+        const cx = -2.55, cz = 1.4;
+        temple.add(lathe([[0.26, 0], [0.28, 0.05], [0.18, 0.12], [0.2, 0.2], [0.22, 0.24]], 12, M.brass, { x: cx, y: ROOF_Y, z: cz }));
+        const bowl = lathe([[0.05, 0], [0.24, 0.06], [0.26, 0.16], [0.2, 0.18]], 14, M.brass, { x: cx, y: ROOF_Y + 0.26, z: cz });
+        temple.add(bowl);
+        for (let i = 0; i < 3; i += 1) {
+          const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 5), M.woodDark);
+          stick.position.set(cx + (i - 1) * 0.05, ROOF_Y + 0.45, cz + (i % 2 ? 0.04 : -0.04));
+          stick.rotation.z = (i - 1) * 0.12;
+          temple.add(stick);
+        }
+        circle(cx, cz, 0.28, ROOF_Y + 0.5, ROOF_Y);
+      }
+
+      // ---- the stone stair up the west flank ----
+      {
+        const W = STAIR.maxX - STAIR.minX;          // 1.20 m of flight
+        const bodyMat = M.carved;
+        const stepMat = M.stoneWarm;
+        for (let i = 0; i < STAIR_STEPS; i += 1) {
+          const top = (i + 1) * STAIR_RISE;
+          const zc = STAIR.zBot + (i + 0.5) * STAIR_TREAD;
+          const step = new THREE.Mesh(new THREE.BoxGeometry(W, top, STAIR_TREAD + 0.012), i % 2 ? stepMat : bodyMat);
+          step.position.set((STAIR.minX + STAIR.maxX) / 2, top / 2, zc);
+          step.castShadow = true;
+          step.receiveShadow = true;
+          temple.add(step);
+          // a low dressed kerb across each nosing, so the treads read at a glance
+          const nosing = new THREE.Mesh(new THREE.BoxGeometry(W - 0.06, 0.035, 0.07), M.carvedDeep);
+          nosing.position.set((STAIR.minX + STAIR.maxX) / 2, top - 0.017, zc - STAIR_TREAD / 2 + 0.045);
+          temple.add(nosing);
+        }
+        // the raking parapets: one long stone cheek either side, tilted to run
+        // with the flight, so the silhouette is a clean slope and not a second
+        // staircase of stacked blocks
+        const rake = (wx, z0, y0, z1, y1, width = 0.17) => {
+          const len = Math.hypot(z1 - z0, y1 - y0) + 0.3;
+          const ang = Math.atan2(y1 - y0, z1 - z0);
+          const midZ = (z0 + z1) / 2, midY = (y0 + y1) / 2;
+          const place = (mesh, h, lift) => {
+            mesh.rotation.x = -ang;
+            mesh.position.set(wx, midY + lift - (h / 2) * Math.cos(ang), midZ + (h / 2) * Math.sin(ang));
+          };
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(width, 1.6, len), M.carved);
+          place(wall, 1.6, 0.80);
+          wall.castShadow = true;
+          wall.receiveShadow = true;
+          temple.add(wall);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(width + 0.07, 0.09, len + 0.04), M.carvedDeep);
+          place(cap, 0.09, 0.845);
+          temple.add(cap);
+        };
+        const treadAt = (z) => (z - STAIR.zBot) * (ROOF_Y / (STAIR.zTop - STAIR.zBot));
+        rake(STAIR.minX + 0.085, STAIR.zBot - 0.35, 0, STAIR.zTop + 0.05, ROOF_Y);
+        rake(STAIR.maxX - 0.085, STAIR.zBot - 0.35, 0, STAIR.innerGuardZ, treadAt(STAIR.innerGuardZ));
+        // the curved newel at the foot of the flight
+        for (const side of [-1, 1]) {
+          const wx = side < 0 ? STAIR.minX + 0.09 : STAIR.maxX - 0.09;
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.12, 0.26), M.carved);
+          post.position.set(wx, 0.56, STAIR.zBot + 0.16);
+          post.castShadow = true;
+          temple.add(post);
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), M.brass);
+          cap.position.set(wx, 1.18, STAIR.zBot + 0.16);
+          temple.add(cap);
+        }
+        // the landing stone at the top is the cornice itself; a small carved
+        // nosing marks where the flight meets it
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 1.2), M.carvedDeep);
+        lip.position.set(-6.74, ROOF_Y + 0.025, 1.72);
+        temple.add(lip);
+        // a guard at the top end, so the flight does not end in a drop
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(W, 0.9, 0.16), M.carved);
+        guard.position.set((STAIR.minX + STAIR.maxX) / 2, ROOF_Y + 0.45, STAIR.zTop + 0.06);
+        guard.castShadow = true;
+        temple.add(guard);
+        const guardCap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 9, 7), M.brass);
+        guardCap.position.set(STAIR.minX + 0.2, ROOF_Y + 0.97, STAIR.zTop + 0.06);
+        temple.add(guardCap);
+        // colliders: the two flanks of the flight and the guard at its head
+        rect(STAIR.minX - 0.02, STAIR.minX + 0.2, STAIR.zBot - 0.1, STAIR.zTop + 0.1, ROOF_Y + 0.9);
+        rect(STAIR.maxX - 0.2, STAIR.maxX + 0.02, STAIR.zBot - 0.1, STAIR.innerGuardZ + 0.12, ROOF_Y + 0.9);
+        rect(STAIR.minX, STAIR.maxX, STAIR.zTop - 0.02, STAIR.zTop + 0.16, ROOF_Y + 0.95, ROOF_Y);
+        // the plinth's own face guards the right flank above the ledge; the
+        // ledge itself is fenced (see the plinth kerb) so nobody steps off it
+      }
+
+      // ---- plinth kerb: the ledge round the hall floor is not a walkway ----
+      {
+        const kerbMat = M.stoneWarm;
+        for (const sx of [-1, 1]) {
+          const kerb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 11.9), kerbMat);
+          kerb.position.set(sx * 6.80, P + 0.12, 5.05);
+          kerb.castShadow = true;
+          kerb.receiveShadow = true;
+          temple.add(kerb);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 11.9), M.carved);
+          cap.position.set(sx * 6.80, P + 0.27, 5.05);
+          temple.add(cap);
+          // the ledge behind the kerb is closed: no walking off a 0.42 drop and
+          // no wedging in the 0.7 m slot beside the wall
+          rect(sx > 0 ? 6.21 : -6.90, sx > 0 ? 6.90 : -6.21, -1.10, 11.10, P + 0.34, P);
+        }
+        const backKerb = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.24, 0.16), kerbMat);
+        backKerb.position.set(0, P + 0.12, 10.72);
+        backKerb.castShadow = true;
+        temple.add(backKerb);
+        const backCap = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.06, 0.22), M.carved);
+        backCap.position.set(0, P + 0.27, 10.72);
+        temple.add(backCap);
+        rect(-6.90, 6.90, 10.40, 11.10, P + 0.34, P);
+      }
+    }
+
     // shikhara over the sanctum: a tall, tapering tower with ribs and corner spires
     {
       const SZ = 8.9;
@@ -1180,6 +1511,8 @@ export function buildWorld(scene, T, renderer) {
       }
       const kalasha = lathe([[0.34, 0], [0.4, 0.12], [0.2, 0.36], [0.3, 0.55], [0.12, 0.72], [0.03, 0.84]], 14, M.gold, { x: 0, y, z: SZ });
       temple.add(kalasha);
+      // the tower owns the middle of the terrace: nobody walks through it up there
+      rect(-2.62, 2.62, SZ - 2.36, SZ + 2.36, 99, ROOF.y);
       const finialGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffc06a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
       finialGlow.position.set(0, y + 0.6, SZ);
       finialGlow.scale.setScalar(2.4);
@@ -2722,13 +3055,18 @@ export function buildWorld(scene, T, renderer) {
 
   /* ------------------------------ height + nav ----------------------------- */
 
-  const PLINTH = { minX: -6.9, maxX: 6.9, minZ: -0.9, maxZ: 11.1, y: 0.42 };
+  const PLINTH = { minX: -6.9, maxX: 6.9, minZ: -1.1, maxZ: 11.1, y: 0.42 };
   const TERRACE = { minX: -8.4, maxX: 8.4, minZ: 13.55, maxZ: 20.35, y: 1.25 };
 
-  function heightAt(x, z) {
-    if (x > -2.7 && x < 2.7 && z >= -2.35 && z <= PLINTH.minZ) {
-      const t = (z + 2.35) / (PLINTH.minZ + 2.35);
-      return PLINTH.y * Math.min(1, Math.max(0, t));
+  // the ground storey: courtyard, plinth, the front and back stairs, the hill
+  function baseHeightAt(x, z) {
+    // the three carved entry steps, at the height of their real top faces. The
+    // old linear ramp sat ~13 cm under each nosing, which buried her ankles in
+    // the stone as she walked up.
+    if (x > -2.86 && x < 2.86 && z >= -2.54 && z <= PLINTH.minZ) {
+      if (z < -2.12) return 0.145;
+      if (z < -1.70) return 0.275;
+      return 0.405;
     }
     if (x > PLINTH.minX && x < PLINTH.maxX && z > PLINTH.minZ && z < PLINTH.maxZ) return PLINTH.y;
     if (z >= 12.3 && z <= 13.55 && Math.abs(x) < 2.7) {
@@ -2739,12 +3077,53 @@ export function buildWorld(scene, T, renderer) {
     return 0;
   }
 
-  function blocked(x, z, pad = 0.26) {
+  // the tread under a point on the west stair, or null off its footprint
+  function stairTopAt(x, z) {
+    if (x < STAIR.minX - 0.03 || x > STAIR.maxX + 0.03) return null;
+    if (z < STAIR.zBot || z > STAIR.zTop + 0.03) return null;
+    const i = Math.ceil((z - STAIR.zBot) / STAIR_TREAD) - 1;
+    return (Math.min(STAIR_STEPS - 1, Math.max(0, i)) + 1) * STAIR_RISE;
+  }
+
+  function onRoofDeck(x, z) {
+    return x > ROOF.runMinX && x < ROOF.runMaxX && z > ROOF.runMinZ && z < ROOF.runMaxZ;
+  }
+
+  // Every standable surface at a point, tallest last. `yRef` is where the body
+  // currently is: a surface more than a step above the feet is a ceiling, not a
+  // floor, so the hall floor and the roof terrace can share the same x/z.
+  function surfaceList(x, z) {
+    const out = [baseHeightAt(x, z)];
+    const s = stairTopAt(x, z);
+    if (s != null) out.push(s);
+    if (onRoofDeck(x, z)) out.push(ROOF.y);
+    if (x > ROOF_DAIS.minX && x < ROOF_DAIS.maxX && z > ROOF_DAIS.minZ && z < ROOF_DAIS.maxZ) out.push(ROOF_DAIS.y);
+    return out;
+  }
+
+  function heightAt(x, z, yRef) {
+    const list = surfaceList(x, z);
+    if (yRef == null) return Math.max(...list);
+    const stepUp = 0.50;
+    let best = -Infinity;
+    for (const h of list) if (h <= yRef + stepUp && h > best) best = h;
+    return best === -Infinity ? Math.min(...list) : best;
+  }
+  world.surfaceList = surfaceList;
+
+  // Colliders know the slice of air they occupy (`base` … `top`), so a roof
+  // balustrade never fences off the lane below it and a knee-high plinth kerb
+  // never blocks a visitor who is already climbing the stair above it.
+  function blocked(x, z, pad = 0.26, y = 0) {
     if (x < BOUNDS.minX || x > BOUNDS.maxX || z < BOUNDS.minZ || z > BOUNDS.maxZ) return true;
     for (const r of world.colliders.rects) {
+      if ((r.base ?? 0) > y + 1.1) continue;
+      if ((r.top ?? 99) <= y + 0.05) continue;
       if (x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad) return true;
     }
     for (const c of world.colliders.circles) {
+      if ((c.base ?? 0) > y + 1.1) continue;
+      if ((c.top ?? 99) <= y + 0.05) continue;
       const dx = x - c.x, dz = z - c.z;
       const rr = c.r + pad;
       if (dx * dx + dz * dz < rr * rr) return true;
@@ -2763,10 +3142,12 @@ export function buildWorld(scene, T, renderer) {
   function camBlocked(x, y, z, pad = 0.1) {
     for (const r of world.colliders.rects) {
       if (y > (r.top ?? 99)) continue;
+      if (y < (r.base ?? 0) - 0.05) continue;
       if (x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad) return true;
     }
     for (const c of world.colliders.circles) {
       if (y > (c.top ?? 99)) continue;
+      if (y < (c.base ?? 0) - 0.05) continue;
       if (c.r < 0.34) continue;
       const dx = x - c.x;
       const dz = z - c.z;
@@ -2797,18 +3178,24 @@ export function buildWorld(scene, T, renderer) {
   // rectangles that should not be entered but are not physical meshes
   // (the stair cheeks and rails are already added above)
 
-  // grid A* over the courtyard
+  // grid A* over the courtyard — one grid for the ground, one for the roof deck,
+  // picked by the height the walk starts at
   const CELL = 0.45;
   const nx = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / CELL) + 1;
   const nz = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / CELL) + 1;
-  const navWalkable = new Uint8Array(nx * nz);
-  for (let j = 0; j < nz; j += 1) {
-    for (let i = 0; i < nx; i += 1) {
-      const x = BOUNDS.minX + i * CELL;
-      const z = BOUNDS.minZ + j * CELL;
-      navWalkable[j * nx + i] = blocked(x, z) ? 0 : 1;
+  function buildNav(level) {
+    const grid = new Uint8Array(nx * nz);
+    for (let j = 0; j < nz; j += 1) {
+      for (let i = 0; i < nx; i += 1) {
+        const x = BOUNDS.minX + i * CELL;
+        const z = BOUNDS.minZ + j * CELL;
+        grid[j * nx + i] = blocked(x, z, 0.26, level) ? 0 : 1;
+      }
     }
+    return grid;
   }
+  const navGround = buildNav(0);
+  const navRoof = buildNav(ROOF.y);
   const idx = (i, j) => j * nx + i;
   const toCell = (x, z) => [
     Math.min(nx - 1, Math.max(0, Math.round((x - BOUNDS.minX) / CELL))),
@@ -2816,24 +3203,25 @@ export function buildWorld(scene, T, renderer) {
   ];
   const cellPos = (i, j) => [BOUNDS.minX + i * CELL, BOUNDS.minZ + j * CELL];
 
-  function nearestOpenCell(i, j) {
+  function nearestOpenCell(nav, i, j) {
     for (let r = 1; r < 12; r += 1) {
       for (let dj = -r; dj <= r; dj += 1) {
         for (let di = -r; di <= r; di += 1) {
           const ii = i + di, jj = j + dj;
           if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue;
-          if (navWalkable[idx(ii, jj)]) return [ii, jj];
+          if (nav[idx(ii, jj)]) return [ii, jj];
         }
       }
     }
     return null;
   }
 
-  world.findPath = (from, to) => {
+  world.findPath = (from, to, yRef = 0) => {
+    const navWalkable = yRef > 3.0 ? navRoof : navGround;
     let [si, sj] = toCell(from.x, from.z);
     let [ti, tj] = toCell(to.x, to.z);
-    if (!navWalkable[idx(si, sj)]) { const n = nearestOpenCell(si, sj); if (n) [si, sj] = n; }
-    if (!navWalkable[idx(ti, tj)]) { const n = nearestOpenCell(ti, tj); if (n) [ti, tj] = n; }
+    if (!navWalkable[idx(si, sj)]) { const n = nearestOpenCell(navWalkable, si, sj); if (n) [si, sj] = n; }
+    if (!navWalkable[idx(ti, tj)]) { const n = nearestOpenCell(navWalkable, ti, tj); if (n) [ti, tj] = n; }
     const start = idx(si, sj), goal = idx(ti, tj);
     if (start === goal) return [{ x: to.x, z: to.z }];
     const open = [start];
@@ -2860,7 +3248,7 @@ export function buildWorld(scene, T, renderer) {
           c = came.get(c);
         }
         path[path.length - 1] = { x: to.x, z: to.z };
-        return smoothPath(path);
+        return smoothPath(path, yRef);
       }
       closed.add(current);
       const ci = current % nx, cj = Math.floor(current / nx);
@@ -2884,26 +3272,26 @@ export function buildWorld(scene, T, renderer) {
     return null;
   };
 
-  function smoothPath(path) {
+  function smoothPath(path, yRef) {
     if (path.length < 3) return path;
     const out = [path[0]];
     let i = 0;
     while (i < path.length - 1) {
       let j = path.length - 1;
       for (; j > i + 1; j -= 1) {
-        if (clearLine(path[i], path[j])) break;
+        if (clearLine(path[i], path[j], yRef)) break;
       }
       out.push(path[j]);
       i = j;
     }
     return out;
   }
-  function clearLine(a, b) {
+  function clearLine(a, b, yRef = 0) {
     const d = Math.hypot(b.x - a.x, b.z - a.z);
     const steps = Math.ceil(d / 0.25);
     for (let s = 1; s < steps; s += 1) {
       const t = s / steps;
-      if (blocked(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.3)) return false;
+      if (blocked(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.3, yRef)) return false;
     }
     return true;
   }
@@ -3596,6 +3984,22 @@ export function buildWorld(scene, T, renderer) {
       seat: { x: 0, z: 19.0, y: 1.79, yaw: 0, camYaw: 0, spot: 'bench' },
     },
     wave: { action: 'wave', stand: { x: 2.4, z: 18.5 }, look: { x: 2.4, z: 30, y: 3.2 }, radius: 1.9 },
+
+    /* ---- roof terrace: the two cushions at the front rail, and its lamp ---- */
+    roofSeatW: {
+      action: 'sit', label: 'Sit & watch the sunset',
+      stand: { x: -1.7, z: 2.15 }, look: { x: -1.1, z: -6, y: 3.6 }, radius: 1.7, level: 4.45,
+      seat: { x: -0.78, z: 0.74, y: 5.10, yaw: Math.PI, camYaw: Math.PI, style: 'floor', dist: 4.6, spot: 'roof' },
+    },
+    roofSeatE: {
+      action: 'sit', label: 'Sit & watch the sunset',
+      stand: { x: 1.7, z: 2.15 }, look: { x: 1.1, z: -6, y: 3.6 }, radius: 1.7, level: 4.45,
+      seat: { x: 0.78, z: 0.74, y: 5.10, yaw: Math.PI, camYaw: Math.PI, style: 'floor', dist: 4.6, spot: 'roof' },
+    },
+    roofLamp: {
+      action: 'lamp', id: 'roofLamp', toggle: true,
+      stand: { x: -3.7, z: 2.55 }, look: { x: -3.7, z: 1.45, y: 6.05 }, radius: 1.6, level: 4.45,
+    },
   };
 
   // six mats, three down each side of the runner
@@ -3609,8 +4013,13 @@ export function buildWorld(scene, T, renderer) {
       seat: { x: m.x, z: m.z, y: 0.76, yaw: 0, camYaw: 0, dist: 4.6, style: 'floor', spot: 'mat' },
     };
   });
-  // every station knows its own key, so the actions can carry per-object state
-  for (const key of Object.keys(world.stations)) world.stations[key].id = key;
+  // every station knows its own key, so the actions can carry per-object state,
+  // and the floor it stands on — the roof offer nothing to a visitor in the hall
+  for (const key of Object.keys(world.stations)) {
+    const st = world.stations[key];
+    st.id = key;
+    if (st.level == null) st.level = heightAt(st.stand.x, st.stand.z, 0.3);
+  }
 
   /* ------------------------------ animations ------------------------------- */
 
@@ -3711,6 +4120,7 @@ export function buildWorld(scene, T, renderer) {
       });
       c.halo.material.opacity = c.level * (0.24 + flick * 0.08);
       c.halo.scale.setScalar(2.2 + c.level * (0.9 + flick * 0.25));
+      if (c.light) c.light.intensity = c.level * 7.5;
     });
     // the candle niches along the side walls
     hall.niches.forEach((n, i) => {
