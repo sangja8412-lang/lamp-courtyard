@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b22';
-import { repeat } from './textures.js?v=b22';
+import * as THREE from './three.module.js?v=b23';
+import { repeat } from './textures.js?v=b23';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -124,6 +124,7 @@ function rippleNormalCanvas() {
 export function buildWorld(scene, T, renderer) {
   const world = {
     colliders: { circles: [], rects: [] },
+    canopy: [],
     stations: {},
     lamps: [],
     glowSprites: [],
@@ -136,6 +137,43 @@ export function buildWorld(scene, T, renderer) {
   // the obstacle reaches; nav walking ignores it (as before), the camera reads it.
   const circle = (x, z, r, top = 99) => world.colliders.circles.push({ x, z, r, top });
   const rect = (minX, maxX, minZ, maxZ, top = 99) => world.colliders.rects.push({ minX, maxX, minZ, maxZ, top });
+
+  // A footprint for something that stands turned on the spot. The nav only knows
+  // axis-aligned rects, so a bench turned a quarter turn must swap its sides —
+  // the old hand-written rects around the courtyard benches were still the
+  // upright 2.2 × 0.9 box, which left the bench's long sides open to walk through
+  // and fenced off an empty metre beside it.
+  const rectAt = (x, z, len, depth, rotY = 0, top = 99) => {
+    const c = Math.abs(Math.cos(rotY));
+    const s = Math.abs(Math.sin(rotY));
+    const hx = (len * c + depth * s) / 2;
+    const hz = (len * s + depth * c) / 2;
+    rect(x - hx, x + hx, z - hz, z + hz, top);
+  };
+
+  // A rock or a boulder is a rounded solid: one circle round its footprint is
+  // enough, and its height lets the camera pass over the top of it. A rock that
+  // already stands inside a wall, a bench or the pond tank is decoration there,
+  // not a new obstacle — it keeps the footprint that is already fenced off.
+  const rockCollider = (mesh, shrink = 0.94) => {
+    mesh.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(mesh);
+    const cx = (bb.min.x + bb.max.x) / 2;
+    const cz = (bb.min.z + bb.max.z) / 2;
+    const fenced = world.colliders.rects.some((r) => cx > r.minX && cx < r.maxX && cz > r.minZ && cz < r.maxZ)
+      || world.colliders.circles.some((c) => (cx - c.x) ** 2 + (cz - c.z) ** 2 < c.r * c.r);
+    if (fenced) return;
+    const hx = (bb.max.x - bb.min.x) / 2;
+    const hz = (bb.max.z - bb.min.z) / 2;
+    circle(cx, cz, Math.max(0.34, (hx + hz) / 2 * shrink), bb.max.y);
+  };
+
+  // A tree crown is not a wall — it is soft, and the visitor may walk under it —
+  // but the follow camera must never sit inside the leaves, so each crown also
+  // leaves a volume behind for the camera to duck under.
+  const crownVolume = (x, y, z, r, squash) => {
+    world.canopy.push({ x, y, z, r: r * 1.03, ry: r * squash * 1.03 });
+  };
 
   /* ------------------------------ materials ------------------------------- */
 
@@ -460,7 +498,8 @@ export function buildWorld(scene, T, renderer) {
     g.rotation.y = rotY;
     courtyard.add(g);
     benches.push({ x, z, rotY });
-    rect(x - 1.1, x + 1.1, z - 0.45, z + 0.45, 1.05);
+    // seat slab 2.0 × 0.62 with the backrest standing 0.32 behind its middle
+    rectAt(x, z, 2.0, 0.72, rotY, 1.0);
   }
   bench(-5.1, -10.6, -Math.PI / 2);
   bench(5.1, -10.6, Math.PI / 2);
@@ -838,23 +877,143 @@ export function buildWorld(scene, T, renderer) {
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.06, 0.14), M.brass);
       frame.position.set(nx, P + 5.15, -0.24);
       temple.add(frame);
-      const figure = new THREE.Group();
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.42, 8), M.marble);
-      torso.position.y = 0.21;
-      figure.add(torso);
-      const headf = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), M.marble);
-      headf.position.y = 0.5;
-      figure.add(headf);
-      figure.position.set(nx, P + 4.27, -0.38);
-      temple.add(figure);
-      // a small lamp inside the niche, so the facade shows three warm windows
-      const dish = lathe([[0.1, 0], [0.11, 0.03], [0.05, 0.07]], 10, M.brass, { x: nx, y: P + 4.16, z: -0.36 });
+
+      // A carved figure for each niche. The old one was a cylinder and a ball,
+      // which read as a chess pawn from the courtyard: this one has the parts a
+      // temple image actually has — a double lotus pedestal, crossed legs, a
+      // body with shoulders and arms joined at the chest, a face, a crown and a
+      // gold halo behind the head. The group faces -z, out into the courtyard.
+      const statue = new THREE.Group();
+      {
+        // double lotus pedestal
+        statue.add(lathe([[0.19, 0], [0.2, 0.016], [0.165, 0.04], [0.14, 0.065], [0.152, 0.086], [0.142, 0.1]], 16, M.carved));
+        for (let i = 0; i < 12; i += 1) {
+          const a = (i / 12) * Math.PI * 2;
+          const petal = new THREE.Mesh(new THREE.SphereGeometry(0.04, 7, 5), M.carvedDeep);
+          petal.scale.set(0.85, 0.55, 1.35);
+          petal.position.set(Math.cos(a) * 0.145, 0.05, Math.sin(a) * 0.145);
+          petal.rotation.y = -a;
+          statue.add(petal);
+        }
+        // the folded lap and the two knees of the cross-legged seat
+        const lap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 9), M.marble);
+        lap.scale.set(1.3, 0.52, 0.92);
+        lap.position.y = 0.155;
+        lap.castShadow = true;
+        statue.add(lap);
+        for (const sx of [-1, 1]) {
+          const knee = new THREE.Mesh(new THREE.SphereGeometry(0.052, 10, 8), M.marble);
+          knee.scale.set(1.2, 0.72, 1.0);
+          knee.position.set(sx * 0.14, 0.17, -0.05);
+          knee.castShadow = true;
+          statue.add(knee);
+          // a foot tucked across, so the legs read as folded and not as a block
+          const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.1, 4, 8), M.marble);
+          foot.position.set(sx * 0.045, 0.155, -0.122);
+          foot.rotation.set(0, 0, Math.PI / 2 - sx * 0.28);
+          statue.add(foot);
+        }
+        // body: waist, chest and the fall of the shoulders
+        statue.add(lathe([[0.1, 0.185], [0.114, 0.248], [0.12, 0.305], [0.112, 0.355], [0.088, 0.392], [0.048, 0.412]], 14, M.marble));
+        // the necklace and the sash across the chest
+        const necklace = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.007, 6, 16), M.gold);
+        necklace.position.set(0, 0.392, -0.032);
+        necklace.rotation.x = 1.25;
+        statue.add(necklace);
+        const sash = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.009, 6, 18), M.gold);
+        sash.position.set(0, 0.3, 0);
+        sash.rotation.set(Math.PI / 2, 0, 0.5);
+        sash.scale.set(1.0, 1.0, 0.75);
+        statue.add(sash);
+        // shoulders and arms meeting in a namaste at the chest
+        for (const sx of [-1, 1]) {
+          const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.027, 0.055, 4, 8), M.marble);
+          upper.position.set(sx * 0.088, 0.325, -0.04);
+          upper.rotation.set(0.32, 0, sx * 0.42);
+          upper.castShadow = true;
+          statue.add(upper);
+          const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.023, 0.05, 4, 8), M.marble);
+          fore.position.set(sx * 0.043, 0.312, -0.082);
+          fore.rotation.set(0.08, 0, sx * -0.5);
+          statue.add(fore);
+          // armband at the elbow
+          const band = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.005, 5, 10), M.gold);
+          band.position.set(sx * 0.072, 0.293, -0.058);
+          band.rotation.set(0.35, 0, sx * 0.3);
+          statue.add(band);
+        }
+        // the joined palms
+        const palms = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.062, 0.022), M.marble);
+        palms.position.set(0, 0.312, -0.102);
+        palms.rotation.x = 0.12;
+        statue.add(palms);
+        // neck and head
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.04, 10), M.carved);
+        neck.position.y = 0.432;
+        statue.add(neck);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 12), M.carved);
+        head.scale.set(0.94, 1.02, 0.92);
+        head.position.set(0, 0.515, -0.014);
+        head.castShadow = true;
+        statue.add(head);
+        // a face at this size: two eyes, brows, a nose and a small smile
+        for (const sx of [-1, 1]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), M.carvedDeep);
+          eye.position.set(sx * 0.03, 0.524, -0.078);
+          eye.scale.set(1, 0.8, 0.7);
+          statue.add(eye);
+          const brow = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.007, 0.008), M.carvedDeep);
+          brow.position.set(sx * 0.03, 0.548, -0.077);
+          brow.rotation.z = sx * -0.16;
+          statue.add(brow);
+          // long earrings hanging from the ear lobes
+          const ear = new THREE.Mesh(new THREE.SphereGeometry(0.018, 7, 6), M.gold);
+          ear.position.set(sx * 0.082, 0.487, -0.014);
+          ear.scale.set(0.75, 1.35, 0.75);
+          statue.add(ear);
+        }
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.03, 6), M.carved);
+        nose.position.set(0, 0.508, -0.084);
+        nose.rotation.x = Math.PI;
+        statue.add(nose);
+        const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0045, 4, 10, Math.PI), M.carvedDeep);
+        mouth.position.set(0, 0.478, -0.078);
+        mouth.rotation.set(0, 0, Math.PI);
+        statue.add(mouth);
+        // the mukuta: a band, a tapering crown and a finial
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.074, 0.014, 14), M.gold);
+        band.position.y = 0.572;
+        statue.add(band);
+        const crown = lathe([[0.062, 0], [0.058, 0.016], [0.05, 0.04], [0.036, 0.062], [0.014, 0.082]], 12, M.gold, { y: 0.58 });
+        crown.scale.z = 0.9;
+        statue.add(crown);
+        const finial = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), M.gold);
+        finial.position.y = 0.668;
+        statue.add(finial);
+        // the halo (prabhavali) standing behind the head, ringed with small rays
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.013, 6, 24), M.gold);
+        halo.position.set(0, 0.545, 0.085);
+        statue.add(halo);
+        for (let i = 0; i < 12; i += 1) {
+          const a = (i / 12) * Math.PI * 2;
+          const ray = new THREE.Mesh(new THREE.ConeGeometry(0.008, 0.05, 4), M.gold);
+          ray.position.set(Math.cos(a) * 0.168, 0.545 + Math.sin(a) * 0.168, 0.085);
+          ray.rotation.z = a - Math.PI / 2;
+          statue.add(ray);
+        }
+        statue.scale.setScalar(0.9);
+      }
+      statue.position.set(nx, P + 4.2, -0.47);
+      temple.add(statue);
+      // a small lamp beside the figure, so the facade shows three warm windows
+      const lx = nx + 0.46;
+      const dish = lathe([[0.1, 0], [0.11, 0.03], [0.05, 0.07]], 10, M.brass, { x: lx, y: P + 4.16, z: -0.36 });
       temple.add(dish);
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 6), new THREE.MeshBasicMaterial({ color: 0xffcf8a }));
-      flame.position.set(nx, P + 4.27, -0.36);
+      flame.position.set(lx, P + 4.27, -0.36);
       temple.add(flame);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb266, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-      glow.position.set(nx - 0.16, P + 4.3, -0.44);
+      glow.position.set(lx, P + 4.29, -0.42);
       glow.scale.setScalar(0.85);
       temple.add(glow);
     }
@@ -1523,8 +1682,10 @@ export function buildWorld(scene, T, renderer) {
       }
       const matMat = std({ map: repeat(T.fabric, 3, 3), color: 0xc98a4e, roughness: 0.96 });
       temple.add(instanced(new THREE.CylinderGeometry(0.5, 0.52, 0.06, 22), matMat, bodies));
-      // a soft stuffed cushion on each mat, so it reads as somewhere to sit
-      temple.add(instanced(new THREE.SphereGeometry(0.48, 18, 10), matMat, cushions.map((c) => ({ ...c, sy: 0.22 }))));
+      // a soft stuffed cushion on each mat, so it reads as somewhere to sit. It
+      // is kept low and flat: a tall dome swallowed the visitor's folded legs
+      // and skirt right up to the sash when she sat down.
+      temple.add(instanced(new THREE.SphereGeometry(0.48, 18, 10), matMat, cushions.map((c) => ({ ...c, sy: 0.1 }))));
       temple.add(instanced(new THREE.TorusGeometry(0.51, 0.024, 6, 26), std({ color: 0xe0b26a, roughness: 0.7 }), rims.map((r) => ({ ...r, rx: Math.PI / 2 })), { cast: false }));
       temple.add(instanced(new THREE.SphereGeometry(0.05, 8, 6), std({ color: 0xe0b26a, roughness: 0.7 }), knots, { cast: false }));
     }
@@ -1874,13 +2035,18 @@ export function buildWorld(scene, T, renderer) {
         garden.add(root);
       }
       for (let i = 0; i < 7; i += 1) {
-        const crown = new THREE.Mesh(blobGeometry(1.5 + rand() * 0.9, 40 + i), i % 2 ? M.leaf : M.leafDark);
-        crown.position.set(tx + rnd(-1.6, 1.6), 3.6 + rnd(-0.3, 0.8), tz + rnd(-1.6, 1.6));
+        const cr = 1.5 + rand() * 0.9;
+        const crown = new THREE.Mesh(blobGeometry(cr, 40 + i), i % 2 ? M.leaf : M.leafDark);
+        const cx = tx + rnd(-1.6, 1.6);
+        const cy = 3.6 + rnd(-0.3, 0.8);
+        const cz = tz + rnd(-1.6, 1.6);
+        crown.position.set(cx, cy, cz);
         crown.scale.y = 0.72;
         crown.castShadow = true;
         garden.add(crown);
+        crownVolume(cx, cy, cz, cr, 0.72);
       }
-      circle(tx, tz, 0.9);
+      circle(tx, tz, 1.05);
     }
   }
 
@@ -2191,6 +2357,7 @@ export function buildWorld(scene, T, renderer) {
       r.castShadow = true;
       r.receiveShadow = true;
       pond.add(r);
+      rockCollider(r, 0.9);
     }
   }
 
@@ -2396,12 +2563,17 @@ export function buildWorld(scene, T, renderer) {
       scene.add(trunk);
       const blobs = 3 + Math.floor(rand() * 3);
       for (let i = 0; i < blobs; i += 1) {
-        const crown = new THREE.Mesh(blobGeometry((1.15 + rand() * 0.85) * s, Math.floor(x * 31 + z * 17 + i)), i % 3 === 0 ? M.leafLight : i % 2 ? M.leaf : M.leafDark);
-        crown.position.set(x + rnd(-1.2, 1.2) * s, (3.0 + rnd(0, 1.1)) * s, z + rnd(-1.2, 1.2) * s);
+        const cr = (1.15 + rand() * 0.85) * s;
+        const crown = new THREE.Mesh(blobGeometry(cr, Math.floor(x * 31 + z * 17 + i)), i % 3 === 0 ? M.leafLight : i % 2 ? M.leaf : M.leafDark);
+        const cx = x + rnd(-1.2, 1.2) * s;
+        const cy = (3.0 + rnd(0, 1.1)) * s;
+        const cz = z + rnd(-1.2, 1.2) * s;
+        crown.position.set(cx, cy, cz);
         crown.scale.y = 0.78;
         crown.castShadow = true;
         crown.receiveShadow = true;
         scene.add(crown);
+        crownVolume(cx, cy, cz, cr, 0.78);
       }
       circle(x, z, 0.45 * s);
     }
@@ -2415,18 +2587,24 @@ export function buildWorld(scene, T, renderer) {
       if (x > 8 && x < 18 && z > -3 && z < 9) continue;
       if (z > 14) continue; // keep the view north of the terrace open
       const sc = 0.9 + rand() * 0.8;
+      const trunkX = x, trunkZ = z;
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sc, 0.28 * sc, 2.6 * sc, 7), std({ map: repeat(T.wood, 1, 2), color: 0x7d5f48, roughness: 0.95 }));
-      trunk.position.set(x, 1.3 * sc, z);
+      trunk.position.set(trunkX, 1.3 * sc, trunkZ);
       trunk.castShadow = true;
       scene.add(trunk);
       for (let b = 0; b < 3; b += 1) {
-        const crown = new THREE.Mesh(blobGeometry((1.0 + rand() * 0.7) * sc, 500 + i * 5 + b), b === 0 ? M.leafDark : M.leaf);
-        crown.position.set(x + rnd(-0.8, 0.8), (2.7 + rand() * 0.9) * sc, z + rnd(-0.8, 0.8));
+        const cr = (1.0 + rand() * 0.7) * sc;
+        const crown = new THREE.Mesh(blobGeometry(cr, 500 + i * 5 + b), b === 0 ? M.leafDark : M.leaf);
+        const cx = trunkX + rnd(-0.8, 0.8);
+        const cy = (2.7 + rand() * 0.9) * sc;
+        const cz = trunkZ + rnd(-0.8, 0.8);
+        crown.position.set(cx, cy, cz);
         crown.scale.y = 0.9;
         crown.castShadow = true;
         scene.add(crown);
+        crownVolume(cx, cy, cz, cr, 0.9);
       }
-      circle(x, z, 0.4 * sc);
+      circle(trunkX, trunkZ, 0.4 * sc);
     }
 
     // rocks and shrubs at the edges of the courtyard
@@ -2443,6 +2621,9 @@ export function buildWorld(scene, T, renderer) {
       rock.castShadow = true;
       rock.receiveShadow = true;
       scene.add(rock);
+      // a boulder at the rim still reaches into the walkable grass, and the
+      // visitor used to walk right into it and vanish up to the chest
+      rockCollider(rock);
     }
 
     // fireflies drifting over the garden and the water
@@ -2572,6 +2753,7 @@ export function buildWorld(scene, T, renderer) {
   }
   world.heightAt = heightAt;
   world.blocked = blocked;
+  world.bounds = BOUNDS;
 
   // Height-aware occlusion for the follow camera. A knee-high balustrade, a step
   // or a kerb must never drag the camera in on the visitor's head: the camera is
@@ -2594,6 +2776,23 @@ export function buildWorld(scene, T, renderer) {
     return false;
   }
   world.camBlocked = camBlocked;
+
+  // Where a crown hangs over the wanted camera spot, the camera dips to the
+  // underside of the leaves instead of sitting inside them. Walking into the
+  // garden used to end with the whole frame filled with dark green.
+  function crownFloorAt(c, x, z) {
+    const q = ((x - c.x) * (x - c.x)) / (c.r * c.r) + ((z - c.z) * (z - c.z)) / (c.r * c.r);
+    if (q >= 1) return Infinity;
+    return c.y - c.ry * Math.sqrt(1 - q);
+  }
+  world.camDuck = (x, y, z) => {
+    let bottom = Infinity;
+    for (const c of world.canopy) {
+      const b = crownFloorAt(c, x, z);
+      if (y > b - 0.05 && y < c.y + c.ry) bottom = Math.min(bottom, b);
+    }
+    return bottom === Infinity ? y : bottom - 0.16;
+  };
 
   // rectangles that should not be entered but are not physical meshes
   // (the stair cheeks and rails are already added above)
@@ -3346,7 +3545,7 @@ export function buildWorld(scene, T, renderer) {
     gardenSeat: {
       action: 'sit', label: 'Sit among the flowers',
       stand: { x: -11.2, z: 7.1 }, look: { x: -11.2, z: 6.05, y: 0.6 }, radius: 1.5,
-      seat: { x: -11.2, z: 6.05, y: 0.54, yaw: Math.PI, camYaw: Math.PI, front: 0.26, spot: 'bench' },
+      seat: { x: -11.2, z: 6.05, y: 0.59, yaw: Math.PI, camYaw: Math.PI, front: 0.26, spot: 'bench' },
     },
 
     /* ---- the prayer walk ---- */
@@ -3389,7 +3588,7 @@ export function buildWorld(scene, T, renderer) {
     hillseat: {
       action: 'sit', label: 'Sit on the hill seat',
       stand: { x: -5.2, z: 15.45 }, look: { x: -5.2, z: 23, y: 2.7 }, radius: 1.8,
-      seat: { x: -5.2, z: 16.35, y: 1.81, yaw: 0, style: 'bench', front: 0.26, spot: 'hillseat' },
+      seat: { x: -5.2, z: 16.35, y: 1.86, yaw: 0, style: 'bench', front: 0.26, spot: 'hillseat' },
     },
     seatTerr: {
       action: 'sit', label: 'Sit on the terrace bench',
@@ -3407,7 +3606,7 @@ export function buildWorld(scene, T, renderer) {
       stand: { x: side * 1.85, z: m.z },
       look: { x: 0, z: 9.2, y: 1.2 },
       radius: 1.5,
-      seat: { x: m.x, z: m.z, y: 0.65, yaw: 0, camYaw: 0, dist: 4.6, style: 'floor', spot: 'mat' },
+      seat: { x: m.x, z: m.z, y: 0.76, yaw: 0, camYaw: 0, dist: 4.6, style: 'floor', spot: 'mat' },
     };
   });
   // every station knows its own key, so the actions can carry per-object state

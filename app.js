@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b22';
-import { createTextures } from './textures.js?v=b22';
-import { buildWorld } from './world.js?v=b22';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b22';
-import { AudioEngine } from './audio.js?v=b22';
+import * as THREE from './three.module.js?v=b23';
+import { createTextures } from './textures.js?v=b23';
+import { buildWorld } from './world.js?v=b23';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b23';
+import { AudioEngine } from './audio.js?v=b23';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -453,6 +453,21 @@ function updateCamera(dt, snap = false) {
   );
   const groundHere = world.heightAt(camWanted.x, camWanted.z);
   camWanted.y = Math.max(camWanted.y, Math.max(groundHere, camTarget.y - 1.0) + 0.45);
+
+  // The view never leaves the grounds: past the boundary there is nothing but
+  // unlit ground and the back of the rim rocks, and a camera that walked out
+  // there filled the frame with black.
+  const edge = 0.55;
+  camWanted.x = Math.min(Math.max(camWanted.x, world.bounds.minX + edge), world.bounds.maxX - edge);
+  camWanted.z = Math.min(Math.max(camWanted.z, world.bounds.minZ + edge), world.bounds.maxZ - edge);
+
+  // Foliage is soft: a crown hanging over the wanted spot must not swallow the
+  // view. Rather than pulling the camera in (the body distance floor refuses to
+  // come closer anyway), it dips under the leaves and keeps the visitor in frame.
+  const duck = world.camDuck(camWanted.x, camWanted.y, camWanted.z);
+  if (duck < camWanted.y) {
+    camWanted.y = Math.max(duck, groundHere + 0.5, camTarget.y - 0.55);
+  }
 
   const k = snap ? 1 : 1 - Math.exp(-10 * dt);
   camera.position.lerp(camWanted, k);
@@ -1636,9 +1651,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b22';
+window.__build = 'b23';
 window.__courtyard = {
-  build: 'b22', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b23', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS,
 };
 
