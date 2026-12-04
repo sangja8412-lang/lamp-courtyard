@@ -51,6 +51,88 @@ if (LOW_FX) scene.traverse((o) => { if (o.isPointLight) o.visible = false; });
 const visitor = createVisitor(T, { seed: 3 });
 scene.add(visitor.root);
 
+/* ------------------------------- name tags -------------------------------- */
+
+// A small painted name tag over each visitor's head, the way a guide's party
+// keeps its people apart: a translucent dark capsule, a thin gold rim and a
+// soft cream name. The local visitor draws one from a temple-flavoured pool and
+// keeps it for the whole session (sessionStorage), so a reload does not rename
+// her mid-walk. Any other visitor (live presence) can be given one with
+// `attachNameTag(object3d, name)` — the same tag, the same look.
+const VISITOR_NAMES = [
+  'Diya', 'Asha', 'Aarav', 'Lotus', 'Kiran', 'Maya', 'Rohan', 'Tara',
+  'Nila', 'Arjun', 'Meera', 'Veda', 'Isha', 'Devi', 'Kavya', 'Neel',
+  'Anaya', 'Surya', 'Lila', 'Priya', 'Ravi', 'Sita', 'Usha', 'Yash',
+];
+
+function pickVisitorName() {
+  try {
+    const saved = sessionStorage.getItem('lamp-courtyard-name');
+    if (saved) return saved;
+  } catch { /* private mode */ }
+  const name = VISITOR_NAMES[Math.floor(Math.random() * VISITOR_NAMES.length)];
+  try { sessionStorage.setItem('lamp-courtyard-name', name); } catch { /* private mode */ }
+  return name;
+}
+
+function roundRectPath(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+// A tag sprite: 0.62 m wide, 0.18 m tall in the world, so it reads as a small
+// badge over her head and never covers the courtyard behind her.
+function makeNameTag(name) {
+  const W = 320;
+  const H = 88;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  const pad = 7;
+  roundRectPath(g, pad, pad, W - pad * 2, H - pad * 2, (H - pad * 2) / 2);
+  g.fillStyle = 'rgba(24, 17, 30, 0.52)';
+  g.fill();
+  g.strokeStyle = 'rgba(255, 199, 133, 0.62)';
+  g.lineWidth = 3.5;
+  g.stroke();
+  g.font = '500 38px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(255, 238, 218, 0.96)';
+  g.fillText(name, W / 2, H / 2 + 2, W - pad * 2 - 18);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthWrite: false, depthTest: true, opacity: 0.94,
+  }));
+  sprite.scale.set(0.60, 0.165, 1);
+  sprite.center.set(0.5, 0);          // the capsule sits ON the anchor point
+  sprite.renderOrder = 4;
+  return sprite;
+}
+
+const myName = pickVisitorName();
+const myTag = makeNameTag(myName);
+scene.add(myTag);
+
+// attach a tag over any visitor-like object; returns the sprite so a presence
+// visitor can be re-positioned from its own root each frame
+function attachNameTag(object3d, name, height = VISITOR_METRICS.labelY) {
+  const tag = makeNameTag(name);
+  object3d.add(tag);
+  tag.position.set(0, height, 0);
+  return tag;
+}
+const visitors = [{ root: visitor.root, tag: myTag }];
+
 // Where the arms hang from, so the greeting can roll the shoulders forward and
 // put them back afterwards.
 const ARM_BASE = {
@@ -796,6 +878,15 @@ function applyPose(dt) {
   }
   visitor.shadow.position.y = 0.02;
   visitor.shadow.material.opacity = 0.42;
+
+  // the name tag follows the body, a hand above the crown
+  if (myTag) {
+    myTag.position.set(S.pos.x, rootY + VISITOR_METRICS.labelY, S.pos.z);
+    // fade a little when the camera is right on top of her, so it never sits on
+    // her face in a close-up
+    const d = camera.position.distanceTo(visitor.root.position);
+    myTag.material.opacity = 0.94 * Math.max(0.25, Math.min(1, (d - 2.0) / 1.6));
+  }
 }
 
 /* ---------------------------------- world -------------------------------- */
@@ -1699,6 +1790,7 @@ window.__build = 'b24';
 window.__courtyard = {
   build: 'b24', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
+  makeNameTag, attachNameTag, myName, myTag,
 };
 
 // Render one frame and hand back the pixels. Headless Chromium on a software

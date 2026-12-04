@@ -1190,7 +1190,14 @@ export function buildWorld(scene, T, renderer) {
     {
       // The cornice's top face (4.45) is the floor already; a thin paving slab on
       // top of it gives the terrace its own stone, flush with the parapet's foot.
-      const paving = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.02, 11.7), M.floor);
+      // Its own material: warmer and a little finer than the courtyard's paving,
+      // because this slab is only 13 m across and the big squares read as a chess
+      // board up here in the dusk light.
+      const roofPave = std({
+        map: repeat(T.paving, 11, 10), bumpMap: repeat(T.stoneBump, 11, 10), bumpScale: 0.02,
+        color: 0xffe0bd, roughness: 0.86,
+      });
+      const paving = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.02, 11.7), roofPave);
       paving.position.set(0, ROOF_Y - 0.01, 5.10);
       paving.receiveShadow = true;
       temple.add(paving);
