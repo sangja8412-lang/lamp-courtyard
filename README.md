@@ -64,8 +64,13 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
   the open floor beside it (the old "드드드득" shake).
 - The distance, the lift over a crowded spot and the height of the focus point are all
   spring-smoothed, so steps, stairs and sitting down do not kick the view.
-- The distance never drops below 2.7 m; default is 5.2 m, adjustable with pinching, the
-  wheel, or the + / − buttons.
+- The distance stays at 2.7 m or more while there is room behind you; in a walk too
+  narrow for that — the 1.2 m lane between the hall and the lotus pool — it comes in
+  to 0.95 m and rides up over your head rather than being pushed into the wall.
+  Default is 5.2 m, adjustable with pinching, the wheel, or the + / − buttons.
+- Roof slabs, cornices and the covered walks are solid to the camera even though
+  nothing walks through them, and the smoothed position is checked along its own line
+  every frame, so a fast drag can no longer carry the view through a wall.
 
 ## Files
 

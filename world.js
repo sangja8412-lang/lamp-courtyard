@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b24';
-import { repeat } from './textures.js?v=b24';
+import * as THREE from './three.module.js?v=b25';
+import { repeat } from './textures.js?v=b25';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -22,7 +22,10 @@ export const BOUNDS = { minX: -17.4, maxX: 17.4, minZ: -17.6, maxZ: 20.4 };
  * the roof only counts when she is already up there.
  */
 export const ROOF = {
-  minX: -6.7, maxX: 6.7, minZ: -0.80, maxZ: 11.00, y: 4.45,
+  // b25: the deck's top face is 5 cm above the cornice (4.45), so the two
+  // upward faces can never share a depth and flicker (the blotchy warm patches
+  // over the whole terrace in b24). The walking height follows the deck.
+  minX: -6.7, maxX: 6.7, minZ: -0.80, maxZ: 11.00, y: 4.50,
   // the walkable rectangle: the cornice's top face, stopping short of the front
   // parapet band (its crown owns z -0.8 … 0.3) and of the rim balustrade
   runMinX: -6.72, runMaxX: 6.72, runMinZ: 0.30, runMaxZ: 10.55,
@@ -1179,17 +1182,19 @@ export function buildWorld(scene, T, renderer) {
       temple.add(instanced(new THREE.BoxGeometry(0.14, 0.2, 0.14), M.carvedDeep, items, { cast: false }));
     }
 
-    /* ------------------------- the roof terrace (b24) ------------------------- *
-     * The cornice's top is at 4.45; the roof slab's at 4.24. A paved deck fills
-     * the 0.21 between them inside the cornice, so the whole roof reads as one
-     * level floor, flush with the base of the front parapet. A carved balustrade
-     * runs round the rim, the west stair arrives at the front-left corner, and
-     * two cushions face the courtyard from the front parapet.
+    /* ------------------------- the roof terrace (b25) ------------------------- *
+     * The cornice's top is at 4.45; the roof slab's at 4.24. The deck now sits
+     * at 4.50 — 5 cm proud of the cornice — and is thick enough (0.09) that its
+     * underside (4.41) is buried inside the cornice, so no two upward faces
+     * share a plane: the b24 deck top and the cornice top were both at 4.45 and
+     * that Z-fight is what mottled the whole floor with warm patches. The deck
+     * also laps 2 cm over the cornice rim all round, so its own edge covers the
+     * cornice's top edge instead of leaving a slot. A carved balustrade runs
+     * round the rim, the west stair arrives at the front-left corner, and two
+     * cushions face the courtyard from the front parapet.
      */
     const ROOF_Y = ROOF.y;
     {
-      // The cornice's top face (4.45) is the floor already; a thin paving slab on
-      // top of it gives the terrace its own stone, flush with the parapet's foot.
       // Its own material: warmer and a little finer than the courtyard's paving,
       // because this slab is only 13 m across and the big squares read as a chess
       // board up here in the dusk light.
@@ -1197,17 +1202,20 @@ export function buildWorld(scene, T, renderer) {
         map: repeat(T.paving, 11, 10), bumpMap: repeat(T.stoneBump, 11, 10), bumpScale: 0.02,
         color: 0xffe0bd, roughness: 0.86,
       });
-      const paving = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.02, 11.7), roofPave);
-      paving.position.set(0, ROOF_Y - 0.01, 5.10);
+      // WEST_EDGE: the stair's top step ends at x -6.70 and the deck starts
+      // exactly there — one shared edge, no overlapping coplanar top faces.
+      const paving = new THREE.Mesh(new THREE.BoxGeometry(13.42, 0.09, 11.84), roofPave);
+      paving.position.set(0.01, ROOF_Y - 0.045, 5.10);
       paving.receiveShadow = true;
       temple.add(paving);
-      // shallow border inlay, so the deck does not read as a plain slab
+      // shallow border inlay, so the deck does not read as a plain slab. Its
+      // underside sits inside the deck and only ~6 mm of it stands proud.
       for (const [w, d, x, z] of [
         [11.4, 0.14, 0, 0.95], [11.4, 0.14, 0, 10.0],
         [0.14, 9.0, -5.85, 5.45], [0.14, 9.0, 5.85, 5.45],
       ]) {
         const strip = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), M.carvedDeep);
-        strip.position.set(x, ROOF_Y + 0.006, z);
+        strip.position.set(x, ROOF_Y, z);
         temple.add(strip);
       }
 
@@ -3123,6 +3131,16 @@ export function buildWorld(scene, T, renderer) {
   }
   world.surfaceList = surfaceList;
 
+  // Overhead masses that are solid to the camera (see camBlocked). Kept in one
+  // place so a new roof only has to be declared here.
+  //  - the hall: roof slab (3.84), cornice (4.15) and the terrace deck (4.41–4.50)
+  //  - the covered walks down both sides of the forecourt (roof 3.23–3.49 + its lip)
+  const CAM_ROOFS = [
+    { minX: -6.75, maxX: 6.75, minZ: -0.85, maxZ: 11.05, base: 3.80, top: ROOF.y + 0.02 },
+    { minX: 7.82, maxX: 10.68, minZ: -17.0, maxZ: -1.05, base: 3.02, top: 3.56 },
+    { minX: -10.68, maxX: -7.82, minZ: -17.0, maxZ: -1.05, base: 3.02, top: 3.56 },
+  ];
+
   // Colliders know the slice of air they occupy (`base` … `top`), so a roof
   // balustrade never fences off the lane below it and a knee-high plinth kerb
   // never blocks a visitor who is already climbing the stair above it.
@@ -3166,9 +3184,18 @@ export function buildWorld(scene, T, renderer) {
       const rr = c.r + pad;
       if (dx * dx + dz * dz < rr * rr) return true;
     }
+    // overhead masses (b25): nothing walks through a roof slab, so they were
+    // never walkway colliders — but a camera that swung behind the visitor near
+    // the hall or under a covered walk used to sit *inside* the stone and fill
+    // the frame with its underside. They are solid to the camera only.
+    for (const r of CAM_ROOFS) {
+      if (y > r.top || y < r.base) continue;
+      if (x > r.minX - pad && x < r.maxX + pad && z > r.minZ - pad && z < r.maxZ + pad) return true;
+    }
     return false;
   }
   world.camBlocked = camBlocked;
+  world.camRoofs = CAM_ROOFS;
 
   // Where a crown hangs over the wanted camera spot, the camera dips to the
   // underside of the leaves instead of sitting inside them. Walking into the
@@ -3533,7 +3560,13 @@ export function buildWorld(scene, T, renderer) {
 
   /* ---- clay lamps: a basket by the pool and a diya that drifts away ---- */
   {
-    const bx = 7.3, bz = 5.62;
+    // b25: the basket stood at (7.3, 5.62) — dead centre of the 1.15 m walk
+    // between the hall plinth and the pond. With its collider that shut the
+    // walk completely (the only way round to the hill terrace), so the user
+    // could not get past it. It now sits at the foot of the plinth just north
+    // of the pool's west shore, where the walk opens out and nothing has to
+    // squeeze past it.
+    const bx = 7.15, bz = 6.95;
     const clay = std({ color: 0xa9603f, roughness: 0.95, side: THREE.DoubleSide });
     const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.17, 16, 1, true), clay);
     basket.position.set(bx, 0.09, bz);
@@ -4000,17 +4033,17 @@ export function buildWorld(scene, T, renderer) {
     /* ---- roof terrace: the two cushions at the front rail, and its lamp ---- */
     roofSeatW: {
       action: 'sit', label: 'Sit & watch the sunset',
-      stand: { x: -1.7, z: 2.15 }, look: { x: -1.1, z: -6, y: 3.6 }, radius: 1.7, level: 4.45,
-      seat: { x: -0.78, z: 0.74, y: 5.10, yaw: Math.PI, camYaw: Math.PI, style: 'floor', dist: 4.6, spot: 'roof' },
+      stand: { x: -1.7, z: 2.15 }, look: { x: -1.1, z: -6, y: 3.6 }, radius: 1.7, level: ROOF.y,
+      seat: { x: -0.78, z: 0.74, y: 5.15, yaw: Math.PI, camYaw: Math.PI, style: 'floor', dist: 4.6, spot: 'roof' },
     },
     roofSeatE: {
       action: 'sit', label: 'Sit & watch the sunset',
-      stand: { x: 1.7, z: 2.15 }, look: { x: 1.1, z: -6, y: 3.6 }, radius: 1.7, level: 4.45,
-      seat: { x: 0.78, z: 0.74, y: 5.10, yaw: Math.PI, camYaw: Math.PI, style: 'floor', dist: 4.6, spot: 'roof' },
+      stand: { x: 1.7, z: 2.15 }, look: { x: 1.1, z: -6, y: 3.6 }, radius: 1.7, level: ROOF.y,
+      seat: { x: 0.78, z: 0.74, y: 5.15, yaw: Math.PI, camYaw: Math.PI, style: 'floor', dist: 4.6, spot: 'roof' },
     },
     roofLamp: {
       action: 'lamp', id: 'roofLamp', toggle: true,
-      stand: { x: -3.7, z: 2.55 }, look: { x: -3.7, z: 1.45, y: 6.05 }, radius: 1.6, level: 4.45,
+      stand: { x: -3.7, z: 2.55 }, look: { x: -3.7, z: 1.45, y: 6.05 }, radius: 1.6, level: ROOF.y,
     },
   };
 

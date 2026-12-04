@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b24';
-import { createTextures } from './textures.js?v=b24';
-import { buildWorld } from './world.js?v=b24';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b24';
-import { AudioEngine } from './audio.js?v=b24';
+import * as THREE from './three.module.js?v=b25';
+import { createTextures } from './textures.js?v=b25';
+import { buildWorld, ROOF } from './world.js?v=b25';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b25';
+import { AudioEngine } from './audio.js?v=b25';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -404,7 +404,9 @@ const lookAt = new THREE.Vector3();
 
 const CAM_MIN = 3.2;      // the closest the buttons or a pinch can pull the view
 const CAM_MAX = 10.5;     // the widest
-const CAM_BODY = 2.7;     // the camera never comes closer than this to the visitor
+const CAM_BODY = 2.7;     // the camera keeps this much room behind the visitor when it can
+const CAM_TIGHT = 0.95;   // …but in a lane too narrow for that it comes right in
+const CAM_PAD = 0.32;     // how far the camera stays off a wall or a roof edge
 const CAM_DEFAULT = 5.2;
 
 function setCamDist(value, snap = false) {
@@ -443,7 +445,7 @@ function clearDistance(yaw, dist) {
     const px = camTarget.x + dx * dist * t;
     const pz = camTarget.z + dz * dist * t;
     const py = camTarget.y + totalY * t;
-    return py < world.heightAt(px, pz, py) + 0.38 || world.camBlocked(px, py, pz, 0.14);
+    return py < world.heightAt(px, pz, py) + 0.38 || world.camBlocked(px, py, pz, CAM_PAD);
   };
   const stepT = 0.16 / Math.max(0.25, dist);
   let lo = 0;
@@ -467,6 +469,44 @@ function clearDistance(yaw, dist) {
 // something. Scanned nearest-first on both sides, so it picks the smallest turn
 // that clears the view.
 const CAM_SCAN = [0.16, -0.16, 0.32, -0.32, 0.5, -0.5, 0.7, -0.7, 0.92, -0.92, 1.15, -1.15];
+
+// The smoothed camera can cut a corner the wanted spot never takes: a fast drag
+// swings the wanted position to the far side of a wall in one frame, and the
+// position lerp walks the camera straight through that wall — half a second of
+// the inside of the stone before it comes out the other side. So the real,
+// smoothed position is walked back along its own line from the focus point and
+// stopped in front of the first solid thing it would have crossed.
+function clampCameraToLine() {
+  const ax = camTarget.x, ay = camTarget.y, az = camTarget.z;
+  const dx = camera.position.x - ax;
+  const dy = camera.position.y - ay;
+  const dz = camera.position.z - az;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 0.2) return;
+  const solid = (t) => {
+    const px = ax + dx * t, py = ay + dy * t, pz = az + dz * t;
+    return py < world.heightAt(px, pz, py) + 0.38 || world.camBlocked(px, py, pz, CAM_PAD);
+  };
+  const stepT = 0.14 / len;
+  let free = 0;
+  for (let t = stepT; ; t += stepT) {
+    const tc = Math.min(1, t);
+    if (solid(tc)) {
+      let lo = free;
+      let hi = tc;
+      for (let i = 0; i < 6; i += 1) {
+        const mid = (lo + hi) / 2;
+        if (solid(mid)) hi = mid; else lo = mid;
+      }
+      const want = Math.max(0.55, len * lo - 0.08);
+      const f = want / len;
+      camera.position.set(ax + dx * f, ay + dy * f, az + dz * f);
+      return;
+    }
+    free = tc;
+    if (tc >= 1) break;
+  }
+}
 
 function updateCamera(dt, snap = false) {
   const headY = 0.98 + S.pos.y + (S.sitPose > 0.001 ? -0.16 * S.sitPose : 0) + Math.sin(S.pose.crouch) * -0.2;
@@ -517,7 +557,12 @@ function updateCamera(dt, snap = false) {
   // The distance out is smoothed in both directions — pulled in briskly when a
   // wall arrives, let back out gently when it opens — and the lift over a really
   // crowded spot is smoothed the same way. Nothing here is ever assigned raw.
-  const targetUse = Math.max(Math.min(clear, dist), Math.min(CAM_BODY, dist));
+  //
+  // b25: the 2.7 m body distance used to be a hard floor, so in the 1.2 m walk
+  // between the hall and the lotus pool the view was pushed *into* the hall
+  // wall and the whole screen went brown. When there is less room than that,
+  // the camera now comes in close and rides up over the head instead.
+  const targetUse = Math.min(dist, Math.max(clear, CAM_TIGHT));
   if (snap) S.camUse = targetUse;
   else {
     const kUse = targetUse < S.camUse ? 12 : 4.5;
@@ -553,6 +598,7 @@ function updateCamera(dt, snap = false) {
 
   const k = snap ? 1 : 1 - Math.exp(-10 * dt);
   camera.position.lerp(camWanted, k);
+  clampCameraToLine();
   lookAt.set(
     camTarget.x + Math.sin(yaw) * 1.15,
     camTarget.y + 0.02,
@@ -1028,7 +1074,7 @@ function tapGround(clientX, clientY) {
   let hit = null;
   // sample the ground plane at the point where the ray reaches each height
   // (the roof terrace first: tapping the deck up there must walk on the deck)
-  for (const h of [4.45, 1.25, 0.42, 0]) {
+  for (const h of [ROOF.y, 1.25, 0.42, 0]) {
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -h);
     if (ray.ray.intersectPlane(plane, point)) {
       if (Math.abs(world.heightAt(point.x, point.z, S.pos.y) - h) < 0.25) { hit = point.clone(); break; }
@@ -1786,9 +1832,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b24';
+window.__build = 'b25';
 window.__courtyard = {
-  build: 'b24', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b25', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
   makeNameTag, attachNameTag, myName, myTag,
 };
