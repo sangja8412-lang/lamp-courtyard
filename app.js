@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b27';
-import { createTextures } from './textures.js?v=b27';
-import { buildWorld, ROOF } from './world.js?v=b27';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b27';
-import { AudioEngine } from './audio.js?v=b27';
+import * as THREE from './three.module.js?v=b28';
+import { createTextures } from './textures.js?v=b28';
+import { buildWorld, ROOF } from './world.js?v=b28';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b28';
+import { AudioEngine } from './audio.js?v=b28';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -240,6 +240,9 @@ const S = {
   lastSitStyle: 'bench',
   journey: null,
   act: null,
+  climb: null,
+  summitAmt: 0,
+  onSummit: false,
   pose: {
     armR: 0, armL: 0, armRz: 0, armLz: 0, elbowR: 0, elbowL: 0, elbowZ: 0, pray: 0,
     spineX: 0, headX: 0, headY: 0, crouch: 0, legs: 0, sit: 0, lean: 0,
@@ -600,8 +603,13 @@ function updateCamera(dt, snap = false) {
   }
   const viewYaw = S.camYawView;
   camTarget.set(S.pos.x, S.camFocusY + 0.12, S.pos.z);
-  S.camDist += (S.camDistTarget - S.camDist) * (snap ? 1 : 1 - Math.exp(-7 * dt));
+  // b28: on the crown the view steps back and up on its own, so the visitor is
+  // one small figure on top of the world instead of a close-up of her back
+  const summit = S.summitAmt * S.summitAmt * (3 - 2 * S.summitAmt);
+  const wantDist = S.camDistTarget + 1.5 * summit;
+  S.camDist += (wantDist - S.camDist) * (snap ? 1 : 1 - Math.exp(-7 * dt));
   const dist = S.camDist;
+  const pitch = S.camPitch + 0.10 * summit;
 
   // If the visitor's back is against a wall or a pillar, look for a little more
   // room around them instead of shoving the view into their head.
@@ -698,7 +706,7 @@ function updateCamera(dt, snap = false) {
     S.camUse += (targetUse - S.camUse) * (1 - Math.exp(-kUse * dt));
   }
   const use = S.camUse;
-  const cosP = Math.cos(S.camPitch);
+  const cosP = Math.cos(pitch);
   // b26: as the room behind runs out the camera climbs over her head (up to
   // about two metres) instead of dropping onto it, so no frame is ever a
   // close-up of her hair.
@@ -715,15 +723,15 @@ function updateCamera(dt, snap = false) {
       world.ceilingAt(S.pos.x, S.pos.z, headY),
       world.ceilingAt(bx, bz, headY),
     );
-    const baseY = camTarget.y + Math.sin(S.camPitch) * use + 0.45;
+    const baseY = camTarget.y + Math.sin(pitch) * use + 0.45;
     if (ceil < 90) wantLift = Math.max(0, Math.min(wantLift, ceil - 0.42 - baseY));
   }
   S.camLift += (wantLift - S.camLift) * (snap ? 1 : 1 - Math.exp(-6 * dt));
 
-  const cosP2 = Math.cos(S.camPitch);
+  const cosP2 = Math.cos(pitch);
   camWanted.set(
     camTarget.x - Math.sin(yaw) * use * cosP2,
-    camTarget.y + Math.sin(S.camPitch) * use + 0.45 + S.camLift,
+    camTarget.y + Math.sin(pitch) * use + 0.45 + S.camLift,
     camTarget.z - Math.cos(yaw) * use * cosP2,
   );
   const groundHere = world.heightAt(camWanted.x, camWanted.z, camWanted.y);
@@ -731,10 +739,12 @@ function updateCamera(dt, snap = false) {
 
   // The view never leaves the grounds: past the boundary there is nothing but
   // unlit ground and the back of the rim rocks, and a camera that walked out
-  // there filled the frame with black.
+  // there filled the frame with black. b28 keeps a wider frame for the lens than
+  // for the feet, so a bench at the far edge can be looked at from behind it.
   const edge = 0.55;
-  camWanted.x = Math.min(Math.max(camWanted.x, world.bounds.minX + edge), world.bounds.maxX - edge);
-  camWanted.z = Math.min(Math.max(camWanted.z, world.bounds.minZ + edge), world.bounds.maxZ - edge);
+  const cb = world.camBounds || world.bounds;
+  camWanted.x = Math.min(Math.max(camWanted.x, cb.minX + edge), cb.maxX - edge);
+  camWanted.z = Math.min(Math.max(camWanted.z, cb.minZ + edge), cb.maxZ - edge);
 
   // Foliage is soft: a crown hanging over the wanted spot must not swallow the
   // view. Rather than pulling the camera in (the body distance floor refuses to
@@ -767,9 +777,9 @@ function updateCamera(dt, snap = false) {
   // turns the frame into floor tiles. The aim rises with the lift, so the view
   // keeps the courtyard and the sky and she sits in the lower part of it.
   lookAt.set(
-    camTarget.x + Math.sin(yaw) * 1.15,
-    camTarget.y + 0.02 + S.camLift * 0.38,
-    camTarget.z + Math.cos(yaw) * 1.15,
+    camTarget.x + Math.sin(yaw) * (1.15 + 1.35 * summit),
+    camTarget.y + 0.02 + S.camLift * 0.38 + 0.42 * summit,
+    camTarget.z + Math.cos(yaw) * (1.15 + 1.35 * summit),
   );
   camera.lookAt(lookAt);
 }
@@ -950,6 +960,28 @@ function applyPose(dt) {
     target.armL += amt * 0.2;
   }
 
+  // Climbing the tower: both palms on stone above her head, one hand always a
+  // shelf higher than the other, the chest held close to the face and one knee
+  // drawn up under the body while the other foot pushes. The hands swap with
+  // every shelf (S.climb.lead) and the whole body rocks with the pull, so the
+  // climb reads as a scramble and not as a lift ride.
+  if (S.climb) {
+    const c = S.climb;
+    const sw = Math.sin(c.armPhase);
+    const lead = c.lead || 1;
+    const grab = c.moving ? 1 : 0.82;
+    target.armR -= grab * (1.92 + lead * sw * 0.34);
+    target.armL -= grab * (1.92 - lead * sw * 0.34);
+    target.armRz = 0.06 + 0.30;
+    target.armLz = -0.06 - 0.30;
+    target.elbowR += 0.62 - lead * sw * 0.24;
+    target.elbowL += 0.62 + lead * sw * 0.24;
+    target.spineX += 0.20;
+    target.headX -= 0.22;
+    target.headY += sw * 0.12;
+    target.crouch += 0.40;
+  }
+
   // Sitting hands: quiet in the lap on the floor (both palms low in front of the
   // belly, the meditation mudra), resting on the thighs on a bench. They settle in
   // as the hips drop rather than switching on, and the seat style is held for the
@@ -1015,10 +1047,19 @@ function applyPose(dt) {
   const kneeBendR = Math.max(0, Math.sin(phase)) * 0.9 * walk * (1 - sit) + sitBench * 1.40 + sitLotus * 2.54 + crouch * 1.15;
   const splay = sitLotus * 1.15 + sitBench * 0.05;
 
-  visitor.legs.L.hip.rotation.set(hipSwingL + crouch * 0.5, lotusTwist, 0.02 - splay);
-  visitor.legs.R.hip.rotation.set(hipSwingR + crouch * 0.5, -lotusTwist, -0.02 + splay);
-  visitor.legs.L.knee.rotation.x = -kneeBendL;
-  visitor.legs.R.knee.rotation.x = -kneeBendR;
+  // on the tower the legs are under her: one knee drawn up high, the other
+  // pushing off the shelf below, swapping with the same rhythm as the hands
+  const climbAmt = S.climb ? 1 : 0;
+  const climbSwing = S.climb ? Math.sin(S.climb.armPhase + Math.PI / 2) : 0;
+  const kneeClimbL = climbAmt * (1.30 + climbSwing * 0.52);
+  const kneeClimbR = climbAmt * (1.30 - climbSwing * 0.52);
+  const hipClimbL = climbAmt * (0.62 + climbSwing * 0.22);
+  const hipClimbR = climbAmt * (0.62 - climbSwing * 0.22);
+
+  visitor.legs.L.hip.rotation.set(hipSwingL + crouch * 0.5 + hipClimbL, lotusTwist, 0.02 - splay);
+  visitor.legs.R.hip.rotation.set(hipSwingR + crouch * 0.5 + hipClimbR, -lotusTwist, -0.02 + splay);
+  visitor.legs.L.knee.rotation.x = -(kneeBendL + kneeClimbL);
+  visitor.legs.R.knee.rotation.x = -(kneeBendR + kneeClimbR);
   visitor.legs.L.knee.rotation.y = 0;
   visitor.legs.R.knee.rotation.y = 0;
 
@@ -1066,12 +1107,13 @@ function applyPose(dt) {
   // quick spring on the way up (and a softer one down) keeps the body on the
   // stone instead of popping the whole figure a step at a time.
   if (S.sitMove || S.sitting) S.visY = S.pos.y;
+  else if (S.climb) S.visY = S.pos.y;   // the tower holds her feet exactly
   else {
     const k = S.pos.y > S.visY ? 26 : 12;
     S.visY += (S.pos.y - S.visY) * (1 - Math.exp(-k * Math.max(dt, 0.001)));
     if (Math.abs(S.pos.y - S.visY) < 0.002) S.visY = S.pos.y;
   }
-  const hipDrop = crouch * 0.16;
+  const hipDrop = crouch * 0.16 * (S.climb ? 0 : 1);
   const rootY = S.sitMove ? S.sitMove.hipY
     : S.sitting ? S.sitting.seatY - VISITOR_METRICS.standHipY
     : S.visY - hipDrop;
@@ -1089,7 +1131,7 @@ function applyPose(dt) {
     visitor.root.rotation.y = S.yaw + Math.PI;
   }
   visitor.shadow.position.y = 0.02;
-  visitor.shadow.material.opacity = 0.42;
+  visitor.shadow.material.opacity = S.climb ? 0 : 0.42;
 
   // the name tag follows the body, a hand above the crown
   if (myTag) {
@@ -1105,7 +1147,16 @@ function applyPose(dt) {
 
 function zoneName() {
   const x = S.pos.x, z = S.pos.z;
+  if (S.pos.y > 8.2) return 'Tower Summit';
   if (S.pos.y > 3.4 && S.pos.z > 0.2 && Math.abs(S.pos.x) < 6.85) return 'Roof Terrace';
+  if (z < -17.8) {
+    const F = world.field;
+    if (Math.hypot(x - F.plaza.x, z - F.plaza.z) < 3.2) return 'Pipal Rest';
+    if (Math.hypot(x - F.shrine.x, z - F.shrine.z) < 3.0) return 'Field Shrine';
+    if (Math.abs(z - F.brook.z(x)) < 2.4) return 'Brook Crossing';
+    if (z < -30.4) return 'Far Field';
+    return 'Meadow Walk';
+  }
   if (z > 13.4) return 'Hill Terrace';
   if (x < -8.4) return 'Flower Garden';
   if (Math.abs(x) < 6.9 && z > 0.2 && z < 11.2) return 'Lamp Hall';
@@ -1173,6 +1224,11 @@ function stepJourney(dt) {
 }
 
 function moveBy(dt) {
+  if (S.climb) {
+    // the tower holds her: on a shelf the world below is not walkable at all
+    S.speed01 *= Math.max(0, 1 - dt * 6);
+    return false;
+  }
   if (S.sitting) {
     // the seat holds the visitor: walking away from it stands her up first
     if (joy.mag > 0.08) leaveSeat();
@@ -1228,7 +1284,7 @@ function moveBy(dt) {
 }
 
 function tapGround(clientX, clientY) {
-  if (S.act || S.journey || S.sitMove) return;
+  if (S.act || S.journey || S.sitMove || S.climb) return;
   if (S.sitting) { standUp(); return; }
   const rect = canvas.getBoundingClientRect();
   const ndc = new THREE.Vector2(
@@ -1251,6 +1307,158 @@ function tapGround(clientX, clientY) {
   if (!hit) return;
   if (Math.hypot(hit.x - S.pos.x, hit.z - S.pos.z) < 0.5) return;
   startJourney({ x: hit.x, z: hit.z }, null);
+}
+
+/* -------------------------------- climbing -------------------------------- */
+
+// The tower's south face is a scramble, not a stair: seven carved corbels, each
+// at the lip of a tier and alternating left and right up the wall. She reaches
+// for a shelf, hangs from it a moment, pulls her knees up over the lip and
+// stands on it — one tier at a time — and the camera comes up with her. The way
+// down is the same route backwards, hands first, feet onto the shelf below.
+//
+// The route is the world's, not this file's: world.climb carries the deck in
+// front of the tower, one standing spot per corbel, the crown and the summit.
+
+const CLIMB = world.climb;
+const climbRoute = [CLIMB.base, ...CLIMB.ledges, CLIMB.crown, CLIMB.summit];
+const CLIMB_TOP = climbRoute.length - 1;
+// the shelf she is on, said the way a climber would count them
+const LEDGE_WORDS = ['the first', 'the second', 'the third', 'the fourth', 'the fifth', 'the sixth', 'the seventh'];
+
+function climbDur(a, b) {
+  const dy = Math.abs(b.y - a.y);
+  const flat = Math.hypot(b.x - a.x, b.z - a.z);
+  return Math.max(0.32, 0.36 + dy * 0.66 + flat * 0.30);
+}
+
+function nextClimbMove() {
+  const c = S.climb;
+  const next = c.index + c.dir;
+  if (next < 0 || next > CLIMB_TOP) { endClimb(); return; }
+  c.from = c.index;
+  c.next = next;
+  c.seg = { a: climbRoute[c.index], b: climbRoute[next] };
+  c.seg.dur = climbDur(c.seg.a, c.seg.b);
+  c.t = 0;
+  c.moving = true;
+  c.hold = 0;
+  c.stepped = false;
+  // the leading hand swaps with every shelf: left, right, left …
+  c.lead = next % 2 ? -1 : 1;
+}
+
+function startClimb(dir) {
+  if (S.sitMove || S.act) return false;
+  if (S.sitting) { standUp(); return false; }
+  S.journey = null;
+  S.vel.set(0, 0, 0);
+  S.speed01 = 0;
+  S.summitAmt = 0;
+  if (!S.climb) {
+    // step onto the route where the climb begins (the deck) or ends (the crown)
+    const at = dir > 0 ? 0 : CLIMB_TOP;
+    const p = climbRoute[at];
+    S.pos.set(p.x, p.y, p.z);
+    S.climb = { index: at, dir, t: 0, moving: false, hold: 0, lead: 1, armPhase: 0, index0: at };
+    S.yaw = 0;
+    // a three-quarter view from below: from straight behind, her own head hides
+    // both hands, and the scramble has to be seen from the side to read
+    S.camYaw = 0.88;
+    S.camPitch = 0.02;
+    setCamDist(5.0);
+    S.camPitch = Math.max(S.camPitch, 0.12);
+    if (dir > 0) {
+      showCaption('Seven shelves of carved stone. Hand over hand, then the crown.');
+      audio.rustle(0.5);
+    }
+  }
+  nextClimbMove();
+  refreshAction();
+  return true;
+}
+
+function pauseClimb() {
+  const c = S.climb;
+  if (!c) return;
+  c.moving = false;
+  c.hold = 0;
+  c.t = 0;
+  if (c.index > 0 && c.index < CLIMB_TOP) {
+    const n = Math.min(LEDGE_WORDS.length, c.index);
+    showCaption(`Holding ${LEDGE_WORDS[n - 1]} shelf — the courtyard lies small below.`);
+    audio.rustle(0.2);
+  }
+}
+
+function endClimb() {
+  const c = S.climb;
+  S.climb = null;
+  S.vel.set(0, 0, 0);
+  S.speed01 = 0;
+  if (!c) return;
+  if (c.dir > 0) {
+    // the crown: she turns to the valley, and the view pulls back for it
+    S.pos.set(CLIMB.summit.x, CLIMB.summit.y, CLIMB.summit.z);
+    S.yaw = 0;
+    S.camYaw = 0.26;
+    S.camPitch = Math.max(S.camPitch, 0.24);
+    setCamDist(6.2);
+    S.summitAmt = Math.min(S.summitAmt, 0.15);
+    audio.chime(523);
+    setTimeout(() => { if (S.started) { audio.bowl(196, 0.75); } }, 620);
+    setTimeout(() => { if (S.started) { audio.chime(784); } }, 1500);
+    showCaption('The crown of the tower. The whole valley is yours — the river, the lamps on both banks, the last of the sun.');
+  } else {
+    S.pos.set(CLIMB.base.x, CLIMB.base.y, CLIMB.base.z);
+    S.yaw = Math.PI;
+    S.camYaw = Math.PI;
+    audio.step(1);
+    showCaption('Both feet back on the roof terrace.');
+  }
+  refreshAction();
+}
+
+function stepClimb(dt) {
+  const c = S.climb;
+  if (!c) return;
+  if (!c.moving) {
+    // stopped by the player on a shelf: she hangs there and breathes
+    if (c.hold > 0) {
+      c.hold -= dt;
+      if (c.hold <= 0) nextClimbMove();
+    } else {
+      c.armPhase += dt * 0.9;
+    }
+    return;
+  }
+  c.t += dt;
+  c.armPhase += dt * 7.6;
+  const p = Math.min(1, c.t / c.seg.dur);
+  const { a, b } = c.seg;
+  // the hips come up first, hand over hand, then the body tips in over the lip
+  const up = 1 - Math.pow(1 - Math.min(1, p / 0.72), 1.7);
+  const over = smoother(Math.max(0, (p - 0.24) / 0.76));
+  S.pos.y = a.y + (b.y - a.y) * up;
+  S.pos.x = a.x + (b.x - a.x) * over;
+  S.pos.z = a.z + (b.z - a.z) * over;
+  S.yaw = 0;
+  if (!c.stepped && p > 0.14) {
+    c.stepped = true;
+    audio.step(0.5);
+    audio.rustle(0.16);
+  }
+  if (p >= 1) {
+    S.pos.set(b.x, b.y, b.z);
+    c.index = c.next;
+    c.moving = false;
+    c.stepped = false;
+    c.t = 0;
+    // the crown on the way up and the deck on the way down end the climb
+    if (c.index === CLIMB_TOP || c.index === 0) { endClimb(); return; }
+    // a beat on every shelf, so the climb reads as climbing and not as a lift
+    c.hold = 0.20;
+  }
 }
 
 /* -------------------------------- stations -------------------------------- */
@@ -1286,6 +1494,9 @@ function actionLabel(st) {
     case 'diya': return 'Float a clay lamp';
     case 'sit': return st.label || 'Sit down';
     case 'terrace': return 'Pause at the terrace';
+    case 'climb': return S.climb ? 'Keep climbing' : 'Climb the tower';
+    case 'climbDown': return 'Climb down';
+    case 'pause': return st.label || 'Rest here';
     case 'ribbon': return (S.ribbons.get(st.line) || 0) >= 12 ? 'Read the ribbons' : 'Tie a wish ribbon';
     case 'wave': return 'Wave at the valley';
     default: return 'Explore';
@@ -1314,6 +1525,17 @@ function refreshAction() {
     actLabel.textContent = S.sitMove.kind === 'sit' ? 'Sitting down' : 'Standing up';
     actBtn.disabled = true;
     actBtn.dataset.id = S.sitMove.kind;
+    return;
+  }
+  if (S.climb) {
+    // on the tower the button is the climb itself: press it to stop on a shelf,
+    // press it again to carry on up (or down, if that is the way she is going)
+    const c = S.climb;
+    actBtn.disabled = false;
+    actBtn.dataset.id = 'climb';
+    const label = c.moving ? 'Stop on this shelf'
+      : (c.dir > 0 ? 'Keep climbing' : 'Keep climbing down');
+    if (actLabel.textContent !== label) actLabel.textContent = label;
     return;
   }
   if (S.sitting) {
@@ -1355,6 +1577,14 @@ function pressAction() {
   audio.unlock();
   // a body in motion ignores a second press rather than tangling two movements
   if (S.sitMove) return;
+  // on the tower: stop on this shelf, or carry on from it
+  if (S.climb) {
+    const c = S.climb;
+    if (c.moving) pauseClimb();
+    else nextClimbMove();
+    refreshAction();
+    return;
+  }
   // the state decides, not whatever the label happened to show a frame ago
   if (S.sitting) { standUp(); return; }
   if (S.act) return;
@@ -1390,6 +1620,12 @@ function beginAction(target) {
       x: seat.x, z: seat.z, seatY: seat.y, yaw: seat.yaw ?? 0, camYaw: seat.camYaw,
       style: seat.style || 'bench', stand: st.stand, spot: seat.spot || 'bench',
     });
+    return;
+  }
+  if (st.action === 'climb') { startClimb(1); return; }
+  if (st.action === 'climbDown') { startClimb(-1); return; }
+  if (st.action === 'pause') {
+    openPause(st.title || 'Rest here', st.text || 'Take a breath before walking on.');
     return;
   }
   if (st.action === 'terrace') {
@@ -1492,6 +1728,8 @@ function sitCaption(spot) {
     pondbench: 'The pool holds the last of the light. You sit and watch it.',
     hillseat: 'The ridges go violet one after another. You watch them from the stone seat.',
     roof: 'High on the roof, the garden and the pool lie small below. The lamps come on in the courtyard.',
+    pipal: 'Under the pipal, the field goes still. The brook runs past below, and the temple keeps its lights on.',
+    summit: 'Alone with the sky on the crown of the tower. The river turns over the sunset, and every lamp on both banks is lit.',
     floor: 'You settle down where you stand. The evening gathers around you.',
   };
   return lines[spot] || 'You sit and rest a while.';
@@ -1574,9 +1812,10 @@ function sitHere() {
   if (S.act || S.journey) return;
   const ground = world.heightAt(S.pos.x, S.pos.z, S.pos.y);
   S.pos.y = ground;
+  const spot = S.pos.y > 8.2 ? 'summit' : (S.pos.z < -17.8 ? 'pipal' : 'floor');
   sitOn({
     x: S.pos.x, z: S.pos.z, seatY: ground + 0.23, yaw: S.yaw, camYaw: S.camYaw,
-    style: 'floor', stand: { x: S.pos.x, z: S.pos.z }, spot: 'floor',
+    style: 'floor', stand: { x: S.pos.x, z: S.pos.z }, spot,
   });
 }
 
@@ -1938,11 +2177,15 @@ function tick(now) {
 
   stepJourney(dt);
   updateSitMove(dt);
-  if (!S.journey && !S.act && !S.sitMove) moveBy(dt);
+  stepClimb(dt);
+  if (!S.journey && !S.act && !S.sitMove && !S.climb) moveBy(dt);
   else if (S.act) {
     S.speed01 *= Math.max(0, 1 - dt * 8);
     S.vel.set(0, 0, 0);
   }
+  // the crown pulls the view back and up while she stands on it
+  S.onSummit = !S.climb && S.pos.y > 8.2 && !S.sitMove;
+  S.summitAmt += ((S.onSummit ? 1 : 0) - S.summitAmt) * (1 - Math.exp(-1.6 * dt));
   updateAct(dt);
   applyPose(dt);
   updateAura(dt, t);
@@ -1999,11 +2242,11 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b27';
+window.__build = 'b28';
 window.__courtyard = {
-  build: 'b27', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b28', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
-  makeNameTag, attachNameTag, myName, myTag,
+  makeNameTag, attachNameTag, myName, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
 };
 
 // Render one frame and hand back the pixels. Headless Chromium on a software
@@ -2019,8 +2262,11 @@ window.__advance = (seconds, dt = 0.05, snap = true) => {
     const t = performance.now() / 1000 + i * dt;
     stepJourney(dt);
     updateSitMove(dt);
-    if (!S.journey && !S.act && !S.sitMove) moveBy(dt);
+    stepClimb(dt);
+    if (!S.journey && !S.act && !S.sitMove && !S.climb) moveBy(dt);
     else if (S.act) { S.speed01 *= Math.max(0, 1 - dt * 8); S.vel.set(0, 0, 0); }
+    S.onSummit = !S.climb && S.pos.y > 8.2 && !S.sitMove;
+    S.summitAmt += ((S.onSummit ? 1 : 0) - S.summitAmt) * (1 - Math.exp(-1.6 * dt));
     updateAct(dt);
     applyPose(dt);
     updateAura(dt, t);

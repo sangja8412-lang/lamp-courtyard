@@ -1,4 +1,4 @@
-import * as THREE from './three.module.js?v=b27';
+import * as THREE from './three.module.js?v=b28';
 
 /* ------------------------------------------------------------------ *
  *  Lamp Courtyard — a small chibi pilgrim (temple visitor)

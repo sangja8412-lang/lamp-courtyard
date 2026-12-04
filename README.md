@@ -28,6 +28,8 @@ assets — every stone, flower, flame and bell tone is generated in the page.
 | Flower Garden | Bell pavilion with a bronze bell and rope, flower beds, stepping stones, an offering pedestal, a wish line strung under the banyan, a stone seat among the flowers |
 | Lotus Pool | Raised stone tank with real planar reflection, lily pads, lotus flowers, reeds, ripples, a basket of clay lamps, and a backless bench at both the north and the south shore |
 | Hill Terrace | Stair behind the hall, balustrade, lamp pillars, a carved stone seat, a terrace bench, and the whole sacred valley below: a glittering river, lamps along both banks, temple towers on the far shore and four ranges of peaks |
+| The Tower | The shikhara on the roof deck: seven tapering tiers, a carved shelf at the lip of each, a crown of three carved courses with a low parapet, and the kalasha on top |
+| Meadow Walk | Out of the courtyard's south corners: a paved path round a field of shrubs and stone lamps, a brook crossed on stepping stones at two places, a pipal rest on a round stone floor, a small field shrine with an offering bowl, and a bench at the far edge |
 
 Either side walk runs around the hall to the stair at the back.
 
@@ -41,6 +43,8 @@ Either side walk runs around the hall to the stair at the back.
 | Prayer walk | Tie a wish ribbon on the line between two pillars of the east walk |
 | Lotus Pool | Touch the water from three shores · float a clay lamp at three · sit on either pool bench |
 | Hill Terrace | Pause at the rail · sit on the stone seat or the terrace bench · wave at the valley lights |
+| The Tower | Climb it (seven shelves, hand over hand) · stop on any shelf to look around · sit on the crown · climb back down |
+| Meadow Walk | Sit under the pipal · rest at the field shrine · sit on the bench at the far edge · cross the brook on the stepping stones |
 | Anywhere | Namaste · sit down where you are |
 
 Nothing is single-use: every lamp, burner, offering bowl, mat and seat is its own
@@ -92,7 +96,7 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b27`. Module imports carry `?v=b27` so browsers pick up a new version.
+- Build `b28`. Module imports carry `?v=b28` so browsers pick up a new version.
 
 ## The far view (b26)
 
@@ -202,3 +206,67 @@ read as a white arch behind the place badge. It is now:
 
 From the roof deck the sliver sits below the "Roof Terrace" badge (screenshots:
 `shots/b27/moon-deck-*-hud.png`).
+
+## The tower climb and the meadow walk (b28)
+
+Two things were asked for the evening after b27: a way up the seven-tier tower on
+the roof, and a way out of the courtyard into the grass and the trees.
+
+### The climb
+
+The tower's south face now carries **seven carved shelves**, one at the lip of each
+tier, alternating left and right up the wall, each one a stone slab with a bracket
+tapering back into the face. The tier above each shelf is a step, so the whole face
+reads as the way up.
+
+- Stand on the roof deck in front of the tower and the gold button offers **Climb
+  the tower**. There is no teleport and no stair: she reaches for a shelf, hangs,
+  pulls her knees over the lip and stands on it, then reaches for the next —
+  hand over hand, the leading hand swapping with every shelf, the chest held close
+  to the face, hips first and then the body tipping in over the edge.
+- Seven moves and about ten seconds to the crown, with a small stone scuff on
+  every grab. **Press the button on any shelf to stop** there and look around;
+  press it again to climb on. The place badge counts the tiers as she goes.
+- The crown is three carved courses with a low parapet and the kalasha beside it:
+  she crests on the south side, steps round the kalasha and stands at the
+  north-west corner facing the valley.
+- **Arriving is the reward**: the view eases back and up on its own, the aim lifts
+  past her shoulder, and the whole grounds lie below — courtyard, hall roof, the
+  lotus pool, the east walks, the meadow to the south, the river with the sunset
+  running down it, the lamps on both banks and the gopurams on the far shore.
+  A bell and a singing bowl mark it, and a caption names the place.
+- **Sitting** on the crown (the sit button) keeps the wide view.
+- The gold button on the crown is **Climb down**; the descent plays the same route
+  backwards, hands first and feet onto the shelf below, back to the deck.
+
+Measured with `tools/b28_verify.py` (every frame of the climb): camera to head
+never closer than 5.06 m, never inside stone, the largest camera step between
+frames 0.76 m; 10.5 s up and 10.5 s down.
+
+### The meadow walk
+
+The courtyard used to end at a kerb with dark grass beyond it. The world now
+reaches 16 m further south (`BOUNDS.minZ` -34) and the ground is dressed:
+
+- **A paved path** of two ribbons leaves the courtyard's south-west and south-east
+  corners, runs round a field and comes back — 1.75 m of stone with the courtyard's
+  own paving texture. A spur leads off it to the field shrine.
+- **A brook** crosses the meadow with a small shader of its own (deep water near
+  the eye, the sunset far out, a glitter lane), two courses of flat stones holding
+  the banks and **five stepping stones at each of two crossings**. The path stops at
+  the water: the brook is fenced to walking, so the way across is the stones.
+- **The pipal rest**: an old tree over a round stone floor with a ring rim, seven
+  diyas and a seat — *Sit under the pipal*, and the field goes quiet.
+- **A field shrine**: a carved pillar with a niche and a brass finial, an offering
+  bowl, a low stone bench, and a pause that reads as the evening's rest stop.
+- **A bench at the far edge** looking back up at the tower, and eighteen stone
+  lamps along the path, each with a warm pool of light on the grass.
+- **The field's edge** is a dry-stone wall along the south and both sides, so the
+  meadow ends on purpose instead of at an invisible line.
+- Fireflies now drift over the meadow as well, and the sun's shadow frustum covers
+  the whole ground (so the far bench casts its shadow too).
+
+The meadow lies south of the temple, and the sun stands low in the north: the whole
+field is in shade at this hour, so it carries a little afterglow of its own and the
+lamps do the rest. Walking the ring, the camera stays outside stone all the way
+(`tools/b28_verify.py`, eight legs, 3–7 s each).

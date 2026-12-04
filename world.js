@@ -1,5 +1,5 @@
-import * as THREE from './three.module.js?v=b27';
-import { repeat } from './textures.js?v=b27';
+import * as THREE from './three.module.js?v=b28';
+import { repeat } from './textures.js?v=b28';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — the dusk world
@@ -11,7 +11,9 @@ import { repeat } from './textures.js?v=b27';
  *  Ground level is y = 0 except for the hall plinth (0.42) and the terrace.
  * ------------------------------------------------------------------------- */
 
-export const BOUNDS = { minX: -17.4, maxX: 17.4, minZ: -17.6, maxZ: 20.4 };
+// b28: the world reaches south into the meadow walk, which used to be a strip of
+// grass you could see but not step onto
+export const BOUNDS = { minX: -17.4, maxX: 17.4, minZ: -34.0, maxZ: 20.4 };
 
 /* --------------------------- the roof terrace (b24) --------------------------- *
  * The hall roof is now a place you can walk: a paved deck laid flush with the
@@ -959,6 +961,21 @@ export function buildWorld(scene, T, renderer) {
     scene.add(land);
   }
 
+  // b28: the meadow lies south of the temple, and the sun sits low in the north:
+  // the whole field is in the temple's shadow at this hour. A second skin of
+  // grass over it, with a little of the afterglow in it, keeps the walk readable
+  // as a lit evening meadow instead of a black yard behind the house.
+  {
+    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(34.6, 16.4), std({
+      map: repeat(T.grass, 34, 16), color: 0xa9bb87, roughness: 1,
+      emissive: new THREE.Color(0x5d6a44), emissiveIntensity: 0.62,
+    }));
+    meadow.rotation.x = -Math.PI / 2;
+    meadow.position.set(0, 0.004, -25.7);
+    meadow.receiveShadow = true;
+    scene.add(meadow);
+  }
+
   /* ------------------------------- courtyard ------------------------------- */
 
   const courtyard = new THREE.Group();
@@ -1202,6 +1219,10 @@ export function buildWorld(scene, T, renderer) {
   const temple = new THREE.Group();
   scene.add(temple);
   const hall = { lamps: [], diyas: [], flameLights: [], mats: [], lampClusters: {}, niches: [] };
+  // b28: the tower's tiers and its crown are read again by the height map (the
+  // crown is a standing surface) and by the climb route, so they live out here
+  const TIERS = [];
+  let CAP = null;
 
   // The hall is the widest room on the grounds: 11.6 m across and 9.6 m deep on
   // the plinth. Six meditation mats, four lamp stands, two incense tables and two
@@ -2013,6 +2034,7 @@ export function buildWorld(scene, T, renderer) {
       let y = baseY;
       for (let i = 0; i < 7; i += 1) {
         const h = 0.78 - i * 0.055;
+        TIERS.push({ i, w, y0: y, y1: y + h, h, face: SZ - w * 0.45 });
         const tier = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.9), i % 2 ? M.stoneWarm : M.carved);
         tier.position.set(0, y + h / 2, SZ);
         // b26: each tier is what the camera actually meets at that height — the
@@ -2042,13 +2064,106 @@ export function buildWorld(scene, T, renderer) {
         y += h;
         w *= 0.83;
       }
-      const kalasha = lathe([[0.34, 0], [0.4, 0.12], [0.2, 0.36], [0.3, 0.55], [0.12, 0.72], [0.03, 0.84]], 14, M.gold, { x: 0, y, z: SZ });
+
+      // b28: the climb. Each tier's south lip carries a carved corbel — a shelf
+      // of stone that juts 0.36 m out, alternating left and right up the face, so
+      // the way to the top is a real scramble of hand-holds instead of a walk up
+      // a stepped wall. The corbel's top face is level with the tier it serves,
+      // so a visitor who reaches it can stand on it.
+      const holds = [];
+      for (const t of TIERS) {
+        const side = t.i % 2 ? 1 : -1;
+        const hx = side * Math.max(0.30, Math.min(0.62, t.w * 0.18));
+        const cz = t.face - 0.15;
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.11, 0.34), M.carved);
+        shelf.position.set(hx, t.y1 - 0.055, cz);
+        shelf.castShadow = true;
+        shelf.receiveShadow = true;
+        temple.add(shelf);
+        // a corbel tapering into the wall under it, the way a carved shelf is held
+        const bracket = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.36, 4), M.carvedDeep);
+        bracket.position.set(hx, t.y1 - 0.30, t.face - 0.11);
+        bracket.rotation.y = Math.PI / 4;
+        bracket.scale.z = 0.62;
+        bracket.castShadow = true;
+        temple.add(bracket);
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.035, 0.05), M.stoneWarm);
+        lip.position.set(hx, t.y1 + 0.005, cz - 0.145);
+        temple.add(lip);
+        holds.push({ x: hx, y: t.y1, z: t.face - 0.28 });
+      }
+
+      // b28: the crown. A carved capstone laid over the last tier gives the
+      // summit a place to stand — the tier's own top is only 1.5 m across with
+      // the kalasha in the middle of it. The kalasha still crowns the tower from
+      // below; from up here it is the company you keep at the top.
+      const CAPW = 2.14;
+      const CAPD = 1.80;
+      CAP = { minX: -CAPW / 2, maxX: CAPW / 2, minZ: SZ - CAPD / 2, maxZ: SZ + CAPD / 2, y: y + 0.20 };
+      // a drip moulding first, then the cap itself, then a proud rim round its
+      // lip: three carved courses instead of one slab laid on top
+      const dripM = new THREE.Mesh(new THREE.BoxGeometry(CAPW + 0.16, 0.07, CAPD + 0.16), M.carvedDeep);
+      dripM.position.set(0, y + 0.035, SZ);
+      dripM.castShadow = true;
+      temple.add(dripM);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(CAPW, 0.13, CAPD), M.carved);
+      cap.position.set(0, y + 0.135, SZ);
+      cap.castShadow = true;
+      cap.receiveShadow = true;
+      temple.add(cap);
+      const rimGeo = new THREE.BoxGeometry(CAPW + 0.06, 0.06, CAPD + 0.06);
+      const rim = new THREE.Mesh(rimGeo, M.stoneWarm);
+      rim.position.set(0, y + 0.17, SZ);
+      temple.add(rim);
+      for (const [kx, kz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const bud = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.17, 6), M.brass);
+        bud.position.set(kx * (CAPW / 2 - 0.03), y + 0.26, SZ + kz * (CAPD / 2 - 0.03));
+        temple.add(bud);
+      }
+      // a low parapet round the crown — the summit is a place to stand and look
+      // out, not a lid — with a gap at the south where the climb comes up
+      {
+        const railMat = M.carvedDeep;
+        const add = (w, d, px, pz) => {
+          const r = new THREE.Mesh(new THREE.BoxGeometry(w, 0.26, d), railMat);
+          r.position.set(px, y + 0.30, pz);
+          r.castShadow = true;
+          temple.add(r);
+          const capTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.05, d + 0.04), M.stoneWarm);
+          capTop.position.set(px, y + 0.445, pz);
+          temple.add(capTop);
+        };
+        add(0.75, 0.09, -CAPW / 2 + 0.38, CAP.minZ + 0.045);
+        add(0.75, 0.09, CAPW / 2 - 0.38, CAP.minZ + 0.045);
+        add(CAPW + 0.06, 0.09, 0, CAP.maxZ - 0.045);
+        add(0.09, CAPD + 0.06, CAP.minX + 0.045, SZ);
+        add(0.09, CAPD + 0.06, CAP.maxX - 0.045, SZ);
+      }
+      CAM_BLOCKS.push({
+        minX: CAP.minX, maxX: CAP.maxX, minZ: CAP.minZ, maxZ: CAP.maxZ,
+        base: y, top: CAP.y,
+      });
+      // the climb route, in the order a visitor meets it: the deck in front of
+      // the tower, then one standing spot per corbel, then the crown
+      const climbLedges = holds.map((h) => ({ x: h.x, y: h.y, z: h.z }));
+      const summit = { x: -0.72, y: CAP.y, z: SZ + 0.30 };
+      const crownIn = { x: -0.20, y: CAP.y, z: CAP.minZ + 0.34 };
+      world.climb = {
+        base: { x: 0.0, y: ROOF.y, z: 6.22 },
+        ledges: climbLedges,
+        crown: crownIn,
+        summit,
+        top: CAP.y,
+        tiers: TIERS.map((t) => ({ y: t.y1, w: t.w })),
+      };
+
+      const kalasha = lathe([[0.34, 0], [0.4, 0.12], [0.2, 0.36], [0.3, 0.55], [0.12, 0.72], [0.03, 0.84]], 14, M.gold, { x: 0, y: CAP.y, z: SZ });
       temple.add(kalasha);
       // the tower owns the middle of the terrace: nobody walks through it up there
       // (the camera reads the tapered tiers above instead of this full-height fence)
       rect(-2.62, 2.62, SZ - 2.36, SZ + 2.36, 99, ROOF.y, { cam: false });
       const finialGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffc06a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-      finialGlow.position.set(0, y + 0.6, SZ);
+      finialGlow.position.set(0, CAP.y + 0.6, SZ);
       finialGlow.scale.setScalar(2.4);
       temple.add(finialGlow);
     }
@@ -3415,6 +3530,484 @@ export function buildWorld(scene, T, renderer) {
     scene.add(instanced(dotGeo, dotMat, dots, { cast: false }));
   }
 
+  /* ------------------------- the field walk (b28) --------------------------- */
+  // Past the courtyard kerb the grass used to run to the rock rim with nothing to
+  // walk to: the visitor's photo of the sandstone edge ended in the dark.
+  // b28 opens the meadow in front of the temple — a stone-set path out of both
+  // south corners of the courtyard, a ring round a field with a brook and
+  // stepping stones, a pipal rest, a small field shrine, and a bench at the far
+  // edge looking back up at the tower and its crown.
+
+  // The path is laid out first, without a single call to the shared `rand()`, so
+  // every tree, rock and boulder above keeps the place it has always had.
+  let fseed = 20261205;
+  const frand = () => {
+    fseed = (Math.imul(fseed, 1664525) + 1013904223) >>> 0;
+    return fseed / 4294967296;
+  };
+  const frnd = (a, b) => a + frand() * (b - a);
+
+  const BROOK = {
+    z: (x) => -27.4 + Math.sin(x * 0.17) * 1.05 + Math.sin(x * 0.061 + 0.8) * 0.55,
+    w: (x) => 1.62 + Math.sin(x * 0.21 + 1.3) * 0.34,
+    minX: -17.6,
+    maxX: 17.6,
+    spots: [-13.2, 7.4],     // where the path crosses on stepping stones
+  };
+
+  const RING = [
+    [-5.20, -17.05], [-6.30, -19.40], [-7.10, -21.10], [-8.40, -22.80],
+    [-11.20, -23.60], [-13.00, -25.20], [-13.20, -27.40], [-12.60, -29.20],
+    [-10.20, -30.60], [-6.20, -31.00], [-2.40, -31.20], [2.20, -31.05],
+    [5.40, -29.40], [7.40, -27.40], [7.60, -23.60], [6.40, -20.40], [5.20, -17.05],
+  ];
+  const SPUR = [[7.60, -23.60], [4.60, -23.10], [2.20, -23.30], [0.60, -23.60]];
+  const ringCurve = new THREE.CatmullRomCurve3(
+    RING.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'catmullrom', 0.35,
+  );
+  const spurCurve = new THREE.CatmullRomCurve3(
+    SPUR.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'catmullrom', 0.35,
+  );
+  const pathPts = [];
+  for (let i = 0; i < 210; i += 1) pathPts.push(ringCurve.getPoint(i / 210));
+  for (let i = 0; i < 34; i += 1) pathPts.push(spurCurve.getPoint(i / 34));
+  const nearestPath = (x, z) => {
+    let best = 99;
+    for (const p of pathPts) {
+      const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  };
+  const PLAZA = { x: -10.30, z: -30.40, r: 2.35 };
+  const shrineAt = { x: 0.55, z: -23.55 };
+
+  // -- the stone-set path: one ribbon of paving along the ring and the spur,
+  //    so the way through the meadow reads as a path and not as scattered tiles.
+  //    It stops at the brook: the way across is five stones, not pavement.
+  {
+    const buildStrip = (pts, width, vScale) => {
+      if (pts.length < 2) return null;
+      const verts = [];
+      const uvs = [];
+      const idx = [];
+      let v = 0;
+      for (let i = 0; i < pts.length; i += 1) {
+        const p = pts[i];
+        const a = pts[Math.max(0, i - 1)];
+        const b = pts[Math.min(pts.length - 1, i + 1)];
+        let nx = -(b.z - a.z), nz = (b.x - a.x);
+        const nl = Math.hypot(nx, nz) || 1;
+        nx /= nl; nz /= nl;
+        const hw = (width / 2) * (1 + Math.sin(i * 1.7) * 0.045);
+        verts.push(p.x + nx * hw, 0.018, p.z + nz * hw);
+        verts.push(p.x - nx * hw, 0.018, p.z - nz * hw);
+        if (i > 0) v += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
+        const vv = v / vScale;
+        uvs.push(0, vv, 1, vv);
+        if (i > 0) {
+          const q = (i - 1) * 2;
+          idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, std({
+        map: repeat(T.paving, 1, 1), color: 0xe8c9a2, roughness: 0.95,
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      }));
+      mesh.receiveShadow = true;
+      return mesh;
+    };
+    const atCrossing = (p) => BROOK.spots.some((sx) => Math.abs(p.x - sx) < 1.15
+      && Math.abs(p.z - BROOK.z(p.x)) < BROOK.w(p.x) * 0.5 + 0.95);
+
+    const ringPts = [];
+    const N = Math.max(60, Math.round(ringCurve.getLength() / 0.5));
+    for (let i = 0; i <= N; i += 1) ringPts.push(ringCurve.getPoint((i % N) / N));
+    const runs = [];
+    let cur = [];
+    for (const p of ringPts) {
+      if (atCrossing(p)) { if (cur.length > 2) runs.push(cur); cur = []; } else cur.push(p);
+    }
+    if (cur.length > 2) runs.push(cur);
+    for (const run of runs) {
+      const m = buildStrip(run, 1.75, 1.55);
+      if (m) scene.add(m);
+    }
+    const spurPts = [];
+    for (let i = 0; i <= 40; i += 1) spurPts.push(spurCurve.getPoint(i / 40));
+    const spurMesh = buildStrip(spurPts, 1.45, 1.55);
+    if (spurMesh) scene.add(spurMesh);
+
+    // the plaza under the pipal: a worn round floor of the same stone
+    const centre = new THREE.Mesh(new THREE.CylinderGeometry(PLAZA.r, PLAZA.r * 1.02, 0.05, 30), std({
+      map: repeat(T.paving, 2, 2), color: 0xe6c7a0, roughness: 0.95,
+    }));
+    centre.position.set(PLAZA.x, 0.02, PLAZA.z);
+    centre.receiveShadow = true;
+    scene.add(centre);
+    // a ring of set stone round its edge, so the plaza has a built rim
+    const rim = new THREE.Mesh(new THREE.RingGeometry(PLAZA.r - 0.02, PLAZA.r + 0.26, 40), std({ color: 0xd6b291, roughness: 0.96 }));
+    rim.rotation.x = -Math.PI / 2;
+    rim.position.set(PLAZA.x, 0.027, PLAZA.z);
+    rim.receiveShadow = true;
+    scene.add(rim);
+  }
+
+  // -- the brook: a shallow stream across the meadow, with a stone bed --
+  {
+    const segs = 60;
+    const verts = [];
+    const uvs = [];
+    for (let i = 0; i < segs; i += 1) {
+      const x0 = BROOK.minX + (i / segs) * (BROOK.maxX - BROOK.minX);
+      const x1 = BROOK.minX + ((i + 1) / segs) * (BROOK.maxX - BROOK.minX);
+      const a0 = BROOK.z(x0), a1 = BROOK.z(x1);
+      const w0 = BROOK.w(x0), w1 = BROOK.w(x1);
+      verts.push(x0, 0.012, a0 - w0, x1, 0.012, a1 - w1, x1, 0.012, a1 + w1);
+      verts.push(x0, 0.012, a0 - w0, x1, 0.012, a1 + w1, x0, 0.012, a0 + w0);
+      uvs.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      uniforms: { uTime: { value: 0 } },
+      vertexShader: /* glsl */`
+        varying vec3 vW;
+        void main() {
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vW = w.xyz;
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        varying vec3 vW;
+        void main() {
+          vec3 view = normalize(cameraPosition - vW);
+          float fres = pow(1.0 - clamp(view.y, 0.0, 1.0), 2.0);
+          float a = sin(vW.x * 2.4 + uTime * 1.1) * sin(vW.z * 3.4 - uTime * 1.6);
+          float b = sin(vW.x * 6.1 - uTime * 2.2 + vW.z * 4.0);
+          vec3 col = mix(vec3(0.10, 0.115, 0.155), vec3(0.96, 0.63, 0.55), 0.40 + 0.46 * fres);
+          col += vec3(1.0, 0.84, 0.58) * smoothstep(0.55, 1.0, a * 0.55 + b * 0.45) * 0.34;
+          col = pow(clamp(col, 0.0, 1.0), vec3(0.4545));
+          gl_FragColor = vec4(col, 0.95);
+        }`,
+    });
+    const brook = new THREE.Mesh(geo, mat);
+    brook.frustumCulled = false;
+    scene.add(brook);
+    world.updates.push((dt, t) => { mat.uniforms.uTime.value = t; });
+    world.brook = mat;
+
+    // its bed: dark wet pebbles along both banks, set in a line rather than
+    // thrown about; and two courses of flat stones holding the water in
+    const pebbles = [];
+    for (let i = 0; i < 150; i += 1) {
+      const x = frnd(BROOK.minX, BROOK.maxX);
+      const side = frand() < 0.5 ? -1 : 1;
+      const z = BROOK.z(x) + side * (BROOK.w(x) * 0.5 + frnd(-0.02, 0.30));
+      pebbles.push({ x, y: frnd(0.005, 0.02), z, ry: frnd(0, 6.2), s: frnd(0.45, 0.95) });
+    }
+    scene.add(instanced(new THREE.IcosahedronGeometry(0.11, 0), M.rock, pebbles, { cast: false }));
+
+    const banks = [];
+    for (let i = 0; i < 2; i += 1) {
+      for (let x = BROOK.minX + 0.5; x < BROOK.maxX; x += 0.55) {
+        const side = i ? 1 : -1;
+        const tan = (BROOK.z(x + 0.2) - BROOK.z(x - 0.2)) / 0.4;
+        banks.push({
+          x: x + frnd(-0.04, 0.04), y: 0.035,
+          z: BROOK.z(x) + side * (BROOK.w(x) * 0.5 + 0.14),
+          ry: Math.atan(tan) + frnd(-0.06, 0.06), s: frnd(0.86, 1.02),
+        });
+      }
+    }
+    scene.add(instanced(new THREE.BoxGeometry(0.44, 0.13, 0.30), std({ color: 0xb99c7f, roughness: 0.98 }), banks, { cast: false }));
+
+    const steps = [];
+    for (const sx of BROOK.spots) {
+      for (let k = -2; k <= 2; k += 1) {
+        const z = BROOK.z(sx) + k * 0.68;
+        steps.push({ x: sx + frnd(-0.14, 0.14), y: 0.04, z, ry: frnd(-0.28, 0.28), s: frnd(0.90, 1.04) });
+      }
+    }
+    scene.add(instanced(new THREE.CylinderGeometry(0.44, 0.48, 0.10, 9), M.carved, steps, { cast: false }));
+
+    // the brook is not for wading: it is fenced off either side of the crossings
+    // (the camera looks straight over it — `cam: false`)
+    const band = [BROOK.minX - 1, BROOK.spots[0] - 1.25, BROOK.spots[0] + 1.25, BROOK.spots[1] - 1.3, BROOK.spots[1] + 1.3, BROOK.maxX + 1];
+    for (let i = 0; i < band.length; i += 2) {
+      rect(band[i], band[i + 1], BROOK.z(0) - 2.6, BROOK.z(0) + 2.6, 0.42, 0, { cam: false });
+    }
+  }
+
+  // -- grass and reeds: the meadow's own weather --
+  {
+    // Low shrubs along the walls, the tree feet and the brook banks. A field of
+    // pale grass blades read as a yard of little tents in this light, so the
+    // meadow keeps soft dark clumps instead — and the light pools under the
+    // lamps (below) do the rest.
+    const bushes = [];
+    const put = (x, z, s) => {
+      if (nearestPath(x, z) < 1.25) return;
+      if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.5) return;
+      if (Math.abs(z - BROOK.z(x)) < BROOK.w(x) * 0.5 + 0.45) return;
+      bushes.push({ x, y: 0.10 * s, z, ry: frnd(0, 6.2), rx: frnd(-0.2, 0.2), s });
+    };
+    for (let i = 0; i < 70; i += 1) put(frnd(-16.6, 16.6), frnd(-33.0, -32.0), frnd(0.7, 1.3));
+    for (let i = 0; i < 34; i += 1) put(frnd(-16.8, -15.4), frnd(-32.5, -19.4), frnd(0.8, 1.4));
+    for (let i = 0; i < 34; i += 1) put(frnd(15.2, 16.8), frnd(-32.5, -19.4), frnd(0.8, 1.4));
+    for (let i = 0; i < 46; i += 1) {
+      const x = frnd(-16.0, 16.0);
+      const side = frand() < 0.5 ? -1 : 1;
+      put(x, BROOK.z(x) + side * (BROOK.w(x) * 0.5 + frnd(0.55, 1.5)), frnd(0.55, 1.0));
+    }
+    for (let i = 0; i < 40; i += 1) put(frnd(-16.4, 16.4), frnd(-32.8, -29.4), frnd(0.5, 1.1));
+    const bushGeo = new THREE.IcosahedronGeometry(0.42, 0);
+    bushGeo.scale(1, 0.62, 1);
+    scene.add(instanced(bushGeo, std({ color: 0x4f6342, roughness: 1 }), bushes, { cast: false }));
+
+    const reeds = [];
+    for (let i = 0; i < 190; i += 1) {
+      const x = frnd(-16.5, 16.5);
+      const side = frand() < 0.5 ? -1 : 1;
+      const z = BROOK.z(x) + side * (BROOK.w(x) * 0.5 + frnd(0.02, 0.62));
+      reeds.push({ x, y: 0.42, z, ry: frnd(-0.1, 0.1), rz: frnd(-0.16, 0.16), s: frnd(0.7, 1.35) });
+    }
+    scene.add(instanced(new THREE.CylinderGeometry(0.012, 0.026, 0.92, 3), std({ color: 0x6f7350, roughness: 1 }), reeds, { cast: false }));
+  }
+
+  // -- the field's edge: a dry-stone wall along the rim, so the meadow ends on
+  //    purpose instead of stopping at an invisible line --
+  {
+    const wall = [];
+    const lay = (x0, z0, x1, z1) => {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const steps = Math.ceil(len / 0.46);
+      for (let i = 0; i <= steps; i += 1) {
+        const t = i / steps;
+        const rows = 2 + (i % 3 === 0 ? 1 : 0);
+        for (let r = 0; r < rows; r += 1) {
+          wall.push({
+            x: x0 + (x1 - x0) * t + frnd(-0.05, 0.05),
+            y: 0.14 + r * 0.26,
+            z: z0 + (z1 - z0) * t + frnd(-0.05, 0.05),
+            ry: Math.atan2(x1 - x0, z1 - z0) + frnd(-0.12, 0.12),
+            rz: frnd(-0.06, 0.06), s: frnd(0.82, 1.18),
+          });
+        }
+      }
+    };
+    lay(-17.0, -33.1, 16.9, -33.1);
+    lay(-17.0, -33.1, -17.0, -22.6);
+    lay(-17.0, -22.6, -17.0, -18.2);
+    lay(16.9, -33.1, 16.9, -22.4);
+    lay(16.9, -22.4, 16.9, -18.2);
+    scene.add(instanced(new THREE.BoxGeometry(0.48, 0.26, 0.34), std({ map: repeat(T.stone, 1, 1), color: 0xd9b48f, roughness: 0.97 }), wall, { cast: false }));
+  }
+
+  // -- the pipal: the rest at the far corner of the field --
+  const pipal = { x: -11.90, z: -31.50, r: 1.95 };
+  {
+    const bark = std({ map: repeat(T.wood, 1, 2), color: 0x7b5b45, roughness: 0.95 });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 3.9, 9), bark);
+    trunk.position.set(pipal.x, 1.95, pipal.z);
+    trunk.castShadow = true;
+    scene.add(trunk);
+    circle(pipal.x, pipal.z, 0.58);
+    // the crown sits high and wide: it shades the rest without hanging into the
+    // view of anyone sitting on the plaza under it
+    for (let i = 0; i < 4; i += 1) {
+      const cr = 1.6 + frand() * 0.7;
+      const cx = pipal.x + frnd(-0.9, 0.9);
+      const cy = 4.1 + frnd(0, 0.8);
+      const cz = pipal.z + frnd(-0.9, 0.9);
+      const crown = new THREE.Mesh(blobGeometry(cr, 930 + i), i % 2 ? M.leaf : M.leafDark);
+      crown.position.set(cx, cy, cz);
+      crown.scale.y = 0.74;
+      crown.castShadow = true;
+      crown.receiveShadow = true;
+      scene.add(crown);
+      crownVolume(cx, cy, cz, cr, 0.74);
+    }
+    // a stone ring of diyas round the plaza, and a seat at its south side
+    const ringLamps = [];
+    for (let i = 0; i < 7; i += 1) {
+      const a = (i / 7) * Math.PI * 2 + 0.4;
+      ringLamps.push({ x: PLAZA.x + Math.cos(a) * (PLAZA.r - 0.16), y: 0.16, z: PLAZA.z + Math.sin(a) * (PLAZA.r - 0.16) });
+    }
+    scene.add(instanced(new THREE.BoxGeometry(0.18, 0.30, 0.18), M.stoneWarm, ringLamps, { cast: false }));
+  }
+
+  // -- the field shrine: a small carved pillar with a lamp, and a low wall --
+  {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.24, 1.2), M.carved);
+    base.position.set(shrineAt.x, 0.12, shrineAt.z);
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 0.9), M.stoneWarm);
+    step.position.set(shrineAt.x, 0.30, shrineAt.z);
+    g.add(step);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.15, 0.44), M.carved);
+    pillar.position.set(shrineAt.x, 0.95, shrineAt.z);
+    pillar.castShadow = true;
+    g.add(pillar);
+    // a niche with a flame inside, and a brass cap
+    const niche = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.40, 0.06), std({ color: 0x5d3a2a, roughness: 0.9 }));
+    niche.position.set(shrineAt.x, 1.06, shrineAt.z - 0.23);
+    g.add(niche);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.34, 4), M.carved);
+    cap.position.set(shrineAt.x, 1.70, shrineAt.z);
+    cap.rotation.y = Math.PI / 4;
+    cap.castShadow = true;
+    g.add(cap);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 6), M.brass);
+    finial.position.set(shrineAt.x, 1.94, shrineAt.z);
+    g.add(finial);
+    scene.add(g);
+    circle(shrineAt.x, shrineAt.z, 0.72, 2.0);
+
+    // the offering bowl at its feet, and a low stone bench beside it
+    const bowl = lathe([[0.30, 0], [0.32, 0.05], [0.24, 0.18], [0.30, 0.30], [0.26, 0.34]], 14, M.brass, { x: shrineAt.x + 0.95, y: 0.02, z: shrineAt.z + 0.30 });
+    scene.add(bowl);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.14, 0.46), M.carved);
+    seat.position.set(shrineAt.x - 1.5, 0.42, shrineAt.z + 0.10);
+    seat.castShadow = true;
+    scene.add(seat);
+    for (const sx of [-0.66, 0.66]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.40, 0.34), M.stoneWarm);
+      leg.position.set(shrineAt.x - 1.5 + sx, 0.20, shrineAt.z + 0.10);
+      scene.add(leg);
+    }
+    rectAt(shrineAt.x - 1.5, shrineAt.z + 0.10, 1.7, 0.46, 0, 0.5);
+  }
+
+  // -- the bench at the far edge, facing back up at the temple --
+  const fieldBench = { x: 2.35, z: -32.10 };
+  {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.16, 0.56), M.carved);
+    seat.position.set(fieldBench.x, 0.46, fieldBench.z);
+    seat.castShadow = true;
+    seat.receiveShadow = true;
+    scene.add(seat);
+    // backless, like the pool benches: the view from behind it is the point
+    for (const sx of [-0.95, 0.95]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.44, 0.44), M.stoneWarm);
+      leg.position.set(fieldBench.x + sx, 0.22, fieldBench.z);
+      leg.castShadow = true;
+      scene.add(leg);
+    }
+    rectAt(fieldBench.x, fieldBench.z, 2.4, 0.62, 0, 0.9);
+  }
+
+  // -- diya posts along the path: a small stone shaft with a clay lamp on top.
+  //    Every one is lit by the time the visitor walks out here; their flames are
+  //    one Points cloud, so the whole meadow of light costs a single draw.
+  const fieldLamps = [];
+  {
+    const spots = [
+      [-6.86, -18.9], [-8.62, -21.3], [-11.9, -23.2], [-13.6, -26.2],
+      [-13.0, -29.6], [-8.3, -31.5], [-3.6, -32.0], [1.0, -32.1],
+      [4.2, -30.6], [7.1, -28.6], [8.5, -25.4], [8.0, -21.4], [6.2, -18.8],
+      [2.4, -22.2], [0.0, -22.9], [-1.6, -21.0], [-3.4, -19.4],
+    ];
+    const posts = [];
+    for (const [x, z] of spots) {
+      const y = 0;
+      posts.push({ x, y: 0.34, z, s: 1 });
+      fieldLamps.push({ x, y: 0.86, z, seed: frand() * 6.28, base: 0.86 });
+      circle(x, z, 0.16, 0.9, 0, { cam: false });
+    }
+    scene.add(instanced(new THREE.CylinderGeometry(0.075, 0.10, 0.68, 6), M.stoneWarm, posts, { cast: false }));
+    const cups = posts.map((p) => ({ x: p.x, y: 0.74, z: p.z, s: 1 }));
+    const cupGeo = new THREE.LatheGeometry([[0.17, 0], [0.19, 0.05], [0.10, 0.13], [0.13, 0.16]].map(([r, h]) => new THREE.Vector2(r, h)), 10);
+    scene.add(instanced(cupGeo, M.terra, cups, { cast: false }));
+
+    const N = fieldLamps.length;
+    const pos = new Float32Array(N * 3);
+    const seed = new Float32Array(N);
+    fieldLamps.forEach((l, i) => { pos[i * 3] = l.x; pos[i * 3 + 1] = l.y; pos[i * 3 + 2] = l.z; seed[i] = l.seed; });
+    const fgeo = new THREE.BufferGeometry();
+    fgeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    fgeo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    const fmat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTex: { value: T.glow }, uTime: { value: 0 }, uScale: { value: 800 } },
+      vertexShader: /* glsl */`
+        attribute float aSeed;
+        uniform float uTime, uScale;
+        varying float vG;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          float flick = 0.74 + 0.26 * sin(uTime * 3.1 + aSeed * 4.0) * sin(uTime * 1.3 + aSeed);
+          vG = flick;
+          gl_PointSize = (0.5 * uScale * flick) / max(1.0, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D uTex;
+        varying float vG;
+        void main() {
+          vec4 c = texture2D(uTex, gl_PointCoord);
+          gl_FragColor = vec4(vec3(1.0, 0.78, 0.46), c.a * vG * 0.95);
+        }`,
+    });
+    const pts = new THREE.Points(fgeo, fmat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+    world.fieldFlames = fmat;
+
+    // warm pools of light on the grass under every lamp: one instanced quad,
+    // additive, so eighteen lamps cost a single draw and never sort wrong
+    const poolGeo = new THREE.PlaneGeometry(3.6, 3.6);
+    poolGeo.rotateX(-Math.PI / 2);
+    const pools = posts.map((p) => ({ x: p.x, y: 0.035, z: p.z, s: frnd(0.85, 1.15) }));
+    pools.push({ x: shrineAt.x, y: 0.035, z: shrineAt.z + 0.2, s: 1.9 });
+    pools.push({ x: PLAZA.x, y: 0.04, z: PLAZA.z, s: 1.7 });
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: T.glow, color: 0xffa058, transparent: true, opacity: 0.40,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const poolMesh = instanced(poolGeo, poolMat, pools, { cast: false, receive: false });
+    poolMesh.renderOrder = 2;
+    scene.add(poolMesh);
+    world.updates.push((dt, t, camera) => {
+      fmat.uniforms.uTime.value = t;
+      if (camera) fmat.uniforms.uScale.value = (renderer.domElement.height * 0.5) / Math.tan((camera.fov * Math.PI) / 360);
+    });
+  }
+
+  // -- a few more trees round the meadow, so the far side is not bare grass --
+  for (const [x, z, s] of [[-15.2, -24.0, 1.05], [13.4, -24.6, 0.95], [-6.6, -32.4, 0.9], [10.6, -32.0, 0.85], [15.0, -19.6, 0.9]]) {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.20 * s, 0.30 * s, 2.9 * s, 7), std({ map: repeat(T.wood, 1, 2), color: 0x7f6049, roughness: 0.95 }));
+    trunk.position.set(x, 1.45 * s, z);
+    trunk.castShadow = true;
+    scene.add(trunk);
+    for (let b = 0; b < 3; b += 1) {
+      const cr = (1.05 + frand() * 0.75) * s;
+      const cx = x + frnd(-0.8, 0.8);
+      const cy = (2.8 + frnd(0, 0.9)) * s;
+      const cz = z + frnd(-0.8, 0.8);
+      const crown = new THREE.Mesh(blobGeometry(cr, 1200 + b), b === 0 ? M.leafDark : M.leaf);
+      crown.position.set(cx, cy, cz);
+      crown.scale.y = 0.86;
+      crown.castShadow = true;
+      scene.add(crown);
+      crownVolume(cx, cy, cz, cr, 0.86);
+    }
+    circle(x, z, 0.42 * s);
+  }
+
+  world.field = { ring: RING, plaza: PLAZA, shrine: shrineAt, bench: fieldBench, pipal, brook: BROOK, nearestPath };
+
   /* ------------------------- trees, rocks, fireflies ------------------------ */
 
   {
@@ -3480,6 +4073,8 @@ export function buildWorld(scene, T, renderer) {
       const r = 17 + rand() * 5;
       const x = Math.cos(a) * r, z = Math.sin(a) * r + 2;
       if (Math.abs(x) < 9 && z < -14) continue;
+      // b28: a boulder in the middle of the new path would wall the walk off
+      if (nearestPath(x, z) < 1.7) continue;
       const s = 0.5 + rand() * 1.3;
       const rock = new THREE.Mesh(rockGeometry(s, 1, 70 + i), M.rock);
       rock.position.set(x, s * 0.28, z);
@@ -3493,18 +4088,19 @@ export function buildWorld(scene, T, renderer) {
       rockCollider(rock);
     }
 
-    // fireflies drifting over the garden and the water
-    const flyCount = 90;
+    // fireflies drifting over the garden, the water and the meadow
+    const flyCount = 126;
     const flyPos = new Float32Array(flyCount * 3);
     const flySeed = [];
     for (let i = 0; i < flyCount; i += 1) {
-      const zone = i % 3;
+      const zone = i % 4;
       let cx = -12, cz = 3;
       if (zone === 1) { cx = 12.6; cz = 3.0; }
       if (zone === 2) { cx = 0; cz = -9; }
-      flyPos[i * 3] = cx + rnd(-5, 5);
-      flyPos[i * 3 + 1] = rnd(0.3, 2.4);
-      flyPos[i * 3 + 2] = cz + rnd(-4, 4);
+      if (zone === 3) { cx = 0; cz = -25.5; }
+      flyPos[i * 3] = cx + rnd(zone === 3 ? -9 : -5, zone === 3 ? 9 : 5);
+      flyPos[i * 3 + 1] = rnd(0.3, zone === 3 ? 3.0 : 2.4);
+      flyPos[i * 3 + 2] = cz + rnd(zone === 3 ? -6.5 : -4, zone === 3 ? 6.5 : 4);
       flySeed.push(rnd(0, Math.PI * 2));
     }
     const flyGeo = new THREE.BufferGeometry();
@@ -3570,16 +4166,20 @@ export function buildWorld(scene, T, renderer) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.near = 5;
-  sun.shadow.camera.far = 90;
-  sun.shadow.camera.left = -26;
-  sun.shadow.camera.right = 26;
-  sun.shadow.camera.top = 26;
-  sun.shadow.camera.bottom = -26;
+  sun.shadow.camera.far = 100;
+  // b28: the meadow walk lies south of the old box, so the shadow frustum was
+  // widened and shifted back to keep the whole grounds inside it
+  sun.shadow.camera.left = -31;
+  sun.shadow.camera.right = 31;
+  sun.shadow.camera.top = 31;
+  sun.shadow.camera.bottom = -31;
   sun.shadow.bias = -0.0012;
   sun.shadow.normalBias = 0.03;
-  sun.target.position.set(0, 0, -3);
+  sun.target.position.set(0, 0, -6);
   scene.add(sun);
   scene.add(sun.target);
+  world.sunLight = sun;
+  world.hemiLight = hemi;
 
   // a cool fill from the opposite side of the sky, no shadow: keeps the shaded
   // stone blue-violet instead of muddy brown
@@ -3642,6 +4242,11 @@ export function buildWorld(scene, T, renderer) {
     const s = stairTopAt(x, z);
     if (s != null) out.push(s);
     if (onRoofDeck(x, z)) out.push(ROOF.y);
+    if (!CAP) return out;
+    // b28: the crown of the tower is a real standing surface, so the visitor who
+    // scrambles up can stay there; everything lower on the tower is a hand-hold,
+    // not a floor, and is only ever reached by the climb itself
+    if (x > CAP.minX && x < CAP.maxX && z > CAP.minZ && z < CAP.maxZ) out.push(CAP.y);
     if (x > ROOF_DAIS.minX && x < ROOF_DAIS.maxX && z > ROOF_DAIS.minZ && z < ROOF_DAIS.maxZ) out.push(ROOF_DAIS.y);
     return out;
   }
@@ -3703,6 +4308,10 @@ export function buildWorld(scene, T, renderer) {
   world.heightAt = heightAt;
   world.blocked = blocked;
   world.bounds = BOUNDS;
+  // b28: the view may stand a little outside the wall — a bench at the far edge
+  // of the meadow is looked at from behind the dry-stone wall, and clamping the
+  // lens to the walking boundary pushed it onto the back of her head
+  world.camBounds = { minX: BOUNDS.minX - 2.2, maxX: BOUNDS.maxX + 2.2, minZ: BOUNDS.minZ - 4.4, maxZ: BOUNDS.maxZ + 2.2 };
 
   // Height-aware occlusion for the follow camera. A knee-high balustrade, a step
   // or a kerb must never drag the camera in on the visitor's head: the camera is
@@ -4621,6 +5230,34 @@ export function buildWorld(scene, T, renderer) {
     roofLamp: {
       action: 'lamp', id: 'roofLamp', toggle: true,
       stand: { x: -3.7, z: 2.55 }, look: { x: -3.7, z: 1.45, y: 6.05 }, radius: 1.6, level: ROOF.y,
+    },
+
+    /* ---- the tower: the scramble up its south face, and the crown ---- */
+    towerBase: {
+      action: 'climb', label: 'Climb the tower',
+      stand: { x: 0.0, z: 6.16 }, look: { x: 0, z: 8.0, y: 6.0 }, radius: 2.5, level: ROOF.y,
+    },
+    towerTop: {
+      action: 'climbDown', label: 'Climb down',
+      stand: { x: -0.72, z: 9.20 }, look: { x: -1.2, z: 26, y: 10.6 }, radius: 1.9, level: world.climb.top,
+    },
+
+    /* ---- the meadow walk ---- */
+    pipalSeat: {
+      action: 'sit', label: 'Sit under the pipal',
+      stand: { x: PLAZA.x + 0.30, z: PLAZA.z + 1.95 }, look: { x: PLAZA.x, z: PLAZA.z, y: 0.55 }, radius: 1.9,
+      seat: { x: PLAZA.x - 0.10, z: PLAZA.z + 0.30, y: 0.27, yaw: 0.45, camYaw: 0.45, style: 'floor', dist: 5.0, spot: 'pipal' },
+    },
+    fieldBench: {
+      action: 'sit', label: 'Sit and look back at the temple',
+      stand: { x: fieldBench.x, z: fieldBench.z + 1.05 }, look: { x: fieldBench.x, z: fieldBench.z, y: 0.6 }, radius: 1.8,
+      seat: { x: fieldBench.x, z: fieldBench.z, y: 0.54, yaw: 0, camYaw: 0, spot: 'bench' },
+    },
+    shrine: {
+      action: 'pause', label: 'Rest at the field shrine',
+      stand: { x: shrineAt.x + 1.55, z: shrineAt.z + 0.55 }, look: { x: shrineAt.x, z: shrineAt.z, y: 1.1 }, radius: 1.7,
+      title: 'The field shrine',
+      text: 'A small lamp in a carved niche, and marigolds someone left this morning. The tower has kept its eye on this corner of the field all evening.',
     },
   };
 
