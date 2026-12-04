@@ -11,6 +11,9 @@ assets — every stone, flower, flame and bell tone is generated in the page.
 - **Drag the view** — look around while walking; the camera drifts back behind you when you let go.
 - **Pinch** (two fingers) or the **+ / −** buttons on the right edge, or a mouse wheel — zoom between 3.2 m and 10.5 m.
 - **Round arrow** under the zoom buttons — bring the view back behind the visitor at the normal distance.
+- **Eye button** (fourth in that column, and only while you are down by the water) —
+  draws the view back to a boom over the lotus pool, wide lens, every stone of the
+  rim in frame at once. Press it again, or walk off, to come back to your own eyes.
 - **Tap the ground** — the visitor walks there on its own path.
 - **Gold button (bottom right)** — offers what is nearby. Press it and the character
   walks over and does the thing.
@@ -41,7 +44,7 @@ Either side walk runs around the hall to the stair at the back.
 | Lamp Hall | Ring the door bells · light any of five lamps (the shrine and four stands) · light incense at either console · lay marigolds at the shrine or in either offering bowl · sit on any of six mats |
 | Flower Garden | Ring the temple bell · offer flowers · tie a wish ribbon on the banyan · sit among the flowers |
 | Prayer walk | Tie a wish ribbon on the line between two pillars of the east walk |
-| Lotus Pool | Touch the water from three shores · float a clay lamp at three · sit on either pool bench |
+| Lotus Pool | Touch the water from three shores · float a clay lamp at three · sit on either pool bench · **eye button**: see the whole pool at once |
 | Hill Terrace | Pause at the rail · sit on the stone seat or the terrace bench · wave at the valley lights |
 | The Tower | Climb it (seven shelves, hand over hand) · stop on any shelf to look around · sit on the crown · climb back down |
 | Meadow Walk | Sit under the pipal · rest at the field shrine · sit on the bench at the far edge · cross the brook on the stepping stones |
@@ -72,6 +75,9 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
   narrow for that — the 1.2 m lane between the hall and the lotus pool — it comes in
   to 0.95 m and rides up over your head rather than being pushed into the wall.
   Default is 5.2 m, adjustable with pinching, the wheel, or the + / − buttons.
+- Facing the water from that lane, the view steps up over the visitor's head and leans
+  half a metre out over the pool instead of turning away to find room (b29), so the
+  pool you turned to look at stays in the frame.
 - Roof slabs, cornices and the covered walks are solid to the camera even though
   nothing walks through them, and the smoothed position is checked along its own line
   every frame, so a fast drag can no longer carry the view through a wall.
@@ -96,7 +102,7 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b28`. Module imports carry `?v=b28` so browsers pick up a new version.
+- Build `b29`. Module imports carry `?v=b29` so browsers pick up a new version.
 
 ## The far view (b26)
 
@@ -270,3 +276,36 @@ The meadow lies south of the temple, and the sun stands low in the north: the wh
 field is in shade at this hour, so it carries a little afterglow of its own and the
 lamps do the rest. Walking the ring, the camera stays outside stone all the way
 (`tools/b28_verify.py`, eight legs, 3–7 s each).
+
+## The lotus pool, seen whole (b29)
+
+Walking the 1.3 m lane between the hall's east wall and the pool's rim, the visitor
+turned to look at the water and the view jumped onto the back of her head. Two things
+were wrong, and both came from the same geometry: the wall is 0.6 m behind her back
+while eight metres of water lie in front of it.
+
+- **The view turned away instead of looking.** With no room behind her, the fan of
+  directions (b27) found its clearance by swinging up to 1.4 rad aside — and the pool,
+  the thing she had turned to see, went out of the frame while the lens slid along the
+  wall. Now, when the water is ahead and the room straight behind her aim is short, the
+  lens leaves the fan alone, climbs to 2.55 m above her head and leans 0.58 m out over
+  the pool, aiming down the water 3.5 m ahead. Her aim is kept, so the pool is what she
+  sees. The climb is a blended position, lifted out of any eave it would be started
+  under, so no frame is ever inside stone.
+- **No way to take the whole tank in.** Portrait is narrow: at 58° the frame is 28.6°
+  across, and the pool is 9.1 × 7.3 m. The eye button (fourth in the camera column,
+  shown only by the water) draws back to a boom over the pool's west-south-west shore,
+  widens the lens to 78° and aims at the far side of the water; a slow drift of ±0.03
+  rad keeps it from being a still photograph. Walking, zooming or pressing it again
+  hands the view back.
+
+Measured with `tools/b29_check.py` (390×844), the whole rim — sampled every 10° around
+the tank at rim height — projects inside the frame at the lookout (max |x| 0.93,
+max |y| 0.49 of the half-frame). In the lane, all 360 tested spots and view directions
+keep the camera out of stone at least 2.08 m from her head (`tools/b29_sweep.py`), and
+`tools/b29_walk.py` walks the lane turning to and from the water: at the worst moment
+the camera steps 3.09 m between frames, which is the b28 snap at the hall corner as she
+enters the lane, unchanged; the frames with the camera inside stone fall from 43 to 22
+in that walk and from 11 to 0 in the southbound one. The b28 checks (stairs, hall,
+roof, lane, tower, meadow) come back identical: 100 cases, the same 8 pre-existing
+flags, min camera-to-head 0.65 m.

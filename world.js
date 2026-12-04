@@ -3343,6 +3343,20 @@ export function buildWorld(scene, T, renderer) {
     }
   }
 
+  // b29: the pool and the ground round it, for the camera. From the west lane the
+  // hall's wall is right behind the visitor's back while the water lies open in
+  // front, so the follow camera needs to know both where the pool is and which
+  // way the visitor is looking before it decides to step round her or over her.
+  world.poolInfo = pondInfo;
+  world.poolZone = (x, z) => x > 6.15 && x < 17.9 && z > -2.6 && z < 9.4;
+  // 1 at the rim, 0 at the middle of the water: a cheap ellipse test
+  world.overPool = (x, z) => {
+    const { cx, cz, rx, rz } = pondInfo;
+    const dx = (x - cx) / (rx - 0.35);
+    const dz = (z - cz) / (rz - 0.35);
+    return dx * dx + dz * dz < 1;
+  };
+
   /* ------------------------------- overlook -------------------------------- */
 
   const overlook = new THREE.Group();

@@ -94,6 +94,11 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
 }
 .icon.cam:active { transform: scale(0.94); background: rgba(240, 196, 129, 0.18); }
 #recenter { margin-top: 4px; }
+/* b29: the pool lookout lives with the camera buttons but only near the water */
+#pool-view { display: none; }
+.cam-tools.pool #pool-view { display: grid; }
+#pool-view.on { background: rgba(240, 196, 129, 0.3); border-color: rgba(240, 196, 129, 0.6); }
+#pool-view.on svg { stroke: #fff1d8; }
 
 .place-pill {
   align-self: center;

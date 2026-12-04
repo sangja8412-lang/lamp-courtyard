@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b28';
-import { createTextures } from './textures.js?v=b28';
-import { buildWorld, ROOF } from './world.js?v=b28';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b28';
-import { AudioEngine } from './audio.js?v=b28';
+import * as THREE from './three.module.js?v=b29';
+import { createTextures } from './textures.js?v=b29';
+import { buildWorld, ROOF } from './world.js?v=b29';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b29';
+import { AudioEngine } from './audio.js?v=b29';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -40,7 +40,8 @@ renderer.shadowMap.enabled = !NO_SHADOW;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, 1, 0.08, 500);
+const CAM_FOV = 58;       // the everyday lens
+const camera = new THREE.PerspectiveCamera(CAM_FOV, 1, 0.08, 500);
 const clock = new THREE.Clock();
 const audio = new AudioEngine();
 
@@ -230,6 +231,9 @@ const S = {
   camUse: 5.2,
   camFocusY: 1.1,
   camLift: 0,
+  camOver: 0,
+  poolView: 0,
+  poolViewOn: false,
   stride: 0,
   visY: 0,
   speed01: 0,
@@ -405,6 +409,9 @@ function syncKeys() {
 const camTarget = new THREE.Vector3();
 const camWanted = new THREE.Vector3();
 const lookAt = new THREE.Vector3();
+const poolCam = new THREE.Vector3();
+const poolAim = new THREE.Vector3();
+const overSpot = new THREE.Vector3();
 
 const CAM_MIN = 3.2;      // the closest the buttons or a pinch can pull the view
 const CAM_MAX = 10.5;     // the widest
@@ -415,6 +422,24 @@ const CAM_GAP = 1.7;      // b26: and never closer than this to her head, measur
 const CAM_PAD = 0.32;     // how far the camera stays off a wall or a roof edge
 const CAM_START_PAD = 0.20; // b27: …and how much it asks for right at her head
 const CAM_DEFAULT = 5.2;
+
+// b29: the lane beside the Lotus Pool. The hall's wall is 0.6 m behind her back and
+// the water is open in front, so the lens has nowhere to go but up: it climbs to
+// this height over her head and looks down the water she is facing instead of
+// swinging a radian and a half aside to find room at her own level.
+const CAM_POOL_OVER = 2.55;
+
+// b29: and the lookout that shows the whole pool at once — a fixed boom above the
+// pool's south-west shore, wide enough (76°) that the water, the lotus, the reeds
+// and the rim all sit inside a 390-wide portrait frame at the same time. It swings
+// with her press, not with her feet, and a slow drift keeps it from being a still.
+const POOL_LOOK = {
+  az: 3.50,        // where the boom stands, measured round the pool from +x
+  radius: 7.75,    // out from the middle of the water
+  height: 9.2,
+  target: [13.2, 0.2, 3.3],
+  fov: 78,
+};
 
 function setCamDist(value, snap = false) {
   S.camDistTarget = Math.max(CAM_MIN, Math.min(CAM_MAX, value));
@@ -637,6 +662,33 @@ function updateCamera(dt, snap = false) {
   // On the flight the view keeps to the flight: behind her, within a small margin
   // either side, at the normal distance.
   const flight = world.onFlight(S.pos.x, S.pos.z, S.pos.y);
+
+  // b29: standing beside the Lotus Pool with the water in front of her is the one
+  // place the follow camera cannot solve by turning. The hall's wall is 0.6 m
+  // behind her back, so b27's fan swings the view up to a radian and a half away
+  // to find room — which throws the pool, the very thing she turned to look at,
+  // out of the frame, and until the swing arrives the lens rides in on the back of
+  // her head. Here the view instead steps *up* over her and keeps her direction,
+  // so turning toward the water shows the water.
+  let facesWater = false;
+  let clearBehind = dist;
+  if (world.poolZone && world.poolZone(S.pos.x, S.pos.z)) {
+    for (let d = 1.0; d <= 7.0; d += 1.0) {
+      if (world.overPool(S.pos.x + Math.sin(viewYaw) * d, S.pos.z + Math.cos(viewYaw) * d)) {
+        facesWater = true;
+        break;
+      }
+    }
+    // the room straight behind her aim — not behind the view the fan has already
+    // swung aside, which would report the water lane as roomy once it had turned
+    if (facesWater) clearBehind = clearDistance(viewYaw, dist);
+  }
+  const wantOver = !flight && facesWater && clearBehind < 2.2 ? 1 : 0;
+  S.camOver += (wantOver - S.camOver) * (snap ? 1 : 1 - Math.exp(-5.5 * dt));
+  if (S.camOver < 0.002) S.camOver = 0;
+  const over = S.camOver * S.camOver * (3 - 2 * S.camOver);
+  const overMode = over > 0.4;
+
   let clearBack = null;
   let backOff = 0;
   if (flight) {
@@ -649,7 +701,7 @@ function updateCamera(dt, snap = false) {
     if (axisClear > keepClear + 0.2) { keep = S.yaw; keepClear = axisClear; }
     bestOff = ((keep - viewYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     clear = keepClear;
-  } else if (clearHere < CAM_BODY) {
+  } else if (clearHere < CAM_BODY && !overMode) {
     // staying where the view already is carries a small weight, so a direction
     // has to buy something real before the view swings away from the pointed one
     let score = Math.min(clearHere, CAM_BODY + 1) + (Math.abs(S.camYawOff) > 0.002 ? 0.18 : 0.28);
@@ -667,6 +719,7 @@ function updateCamera(dt, snap = false) {
       if (c >= CAM_TIGHT + 0.2 && sc > score) { score = sc; best = c; bestOff = backOff; clear = c; }
     }
   }
+  if (overMode) bestOff = 0;   // keep her aim: the climb does the work, not a turn
   const wasJammed = clearHere < CAM_GAP;
   const offRate = flight ? 14 : (wasJammed ? 20 : 3.4);
   if (snap) S.camYawOff = bestOff;
@@ -773,15 +826,73 @@ function updateCamera(dt, snap = false) {
   // between two spots that a post can trap it behind).
   camera.position.copy(camWanted);
   if (!flight) clampCameraToLine();
+  // b29: the water-side spot, blended over the follow spot. The lens sits above her
+  // head and half a metre out over the pool — the only clear place in a lane 1.3 m
+  // wide with the hall's wall at her back — and aims down the water she turned to.
+  // Any eave in the way of that spot lifts it rather than pulling it back in.
+  if (over > 0) {
+    let ox = camTarget.x + Math.sin(yaw) * 0.58;
+    let oz = camTarget.z + Math.cos(yaw) * 0.58;
+    let oy = camTarget.y + 0.45 + CAM_POOL_OVER;
+    for (let i = 0; i < 8; i += 1) {
+      if (!world.camBlocked(ox, oy, oz, CAM_PAD) && oy > world.heightAt(ox, oz, oy) + 0.5) break;
+      oy += 0.32;
+    }
+    overSpot.set(ox, oy, oz);
+    camera.position.lerp(overSpot, over);
+    // the blend itself may still pass through a roof edge it started beside: lift
+    // the blended point until it is out of the stone rather than showing its inside
+    for (let i = 0; i < 6 && world.camBlocked(camera.position.x, camera.position.y, camera.position.z, 0.1); i += 1) {
+      camera.position.y += 0.3;
+    }
+  }
   // b26: when the camera has had to climb over her, aiming at the back of her head
   // turns the frame into floor tiles. The aim rises with the lift, so the view
   // keeps the courtyard and the sky and she sits in the lower part of it.
+  // b29: over the water the aim goes out over the pool and down — the climb exists
+  // to look at the water she turned to, so the frame centres on it, not on her head.
+  const aimFwd = 1.15 + 1.35 * summit + 2.40 * over;
+  const aimDrop = 0.30 + 1.04 * over;
   lookAt.set(
-    camTarget.x + Math.sin(yaw) * (1.15 + 1.35 * summit),
-    camTarget.y + 0.02 + S.camLift * 0.38 + 0.42 * summit,
-    camTarget.z + Math.cos(yaw) * (1.15 + 1.35 * summit),
+    camTarget.x + Math.sin(yaw) * aimFwd,
+    camTarget.y + 0.02 + S.camLift * 0.38 + 0.42 * summit - aimDrop,
+    camTarget.z + Math.cos(yaw) * aimFwd,
   );
   camera.lookAt(lookAt);
+
+  // b29: the pool lookout. Press the eye beside the zoom controls while standing
+  // anywhere round the Lotus Pool and the view draws back to a boom over its
+  // south-west shore, wide lens, the whole tank in one portrait frame. It stays
+  // while she stands — walking, zooming or pressing it again hands the view back.
+  if (S.poolViewOn && !(world.poolZone && world.poolZone(S.pos.x, S.pos.z))) S.poolViewOn = false;
+  const wantLookout = S.poolViewOn ? 1 : 0;
+  S.poolView += (wantLookout - S.poolView) * (snap ? 1 : 1 - Math.exp(-3.4 * dt));
+  if (S.poolView < 0.0008) S.poolView = 0;
+  if (S.poolView > 0) {
+    S.poolClock = (S.poolClock || 0) + dt;
+    const tview = S.poolClock;
+    const info = world.poolInfo;
+    const az = POOL_LOOK.az + Math.sin(tview * 0.42) * 0.03;
+    const boomY = POOL_LOOK.height + Math.sin(tview * 0.29 + 1.2) * 0.12;
+    poolCam.set(
+      info.cx + Math.cos(az) * POOL_LOOK.radius,
+      boomY,
+      info.cz + Math.sin(az) * POOL_LOOK.radius,
+    );
+    poolAim.set(POOL_LOOK.target[0], POOL_LOOK.target[1], POOL_LOOK.target[2]);
+    const pv = S.poolView;
+    camera.position.lerp(poolCam, pv);
+    lookAt.lerp(poolAim, pv);
+    camera.lookAt(lookAt);
+    const fov = CAM_FOV + (POOL_LOOK.fov - CAM_FOV) * pv;
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+  } else if (camera.fov !== CAM_FOV) {
+    camera.fov = CAM_FOV;
+    camera.updateProjectionMatrix();
+  }
 }
 
 /* -------------------------------- visitor -------------------------------- */
@@ -2147,6 +2258,40 @@ if (sitBtn) sitBtn.addEventListener('click', () => sitHere());
 document.querySelector('#zoom-in').addEventListener('click', () => zoomBy(-0.9));
 document.querySelector('#zoom-out').addEventListener('click', () => zoomBy(0.9));
 document.querySelector('#recenter').addEventListener('click', () => { audio.unlock(); recenterView(); });
+// b29: the eye beside the zoom buttons — the whole Lotus Pool, from a boom above it.
+// It only appears while she is down at the water; pressing it again (or walking off)
+// hands the view back to her own eyes.
+const poolBtn = document.querySelector('#pool-view');
+const camTools = document.querySelector('#cam-tools');
+if (poolBtn) {
+  poolBtn.addEventListener('click', () => {
+    audio.unlock();
+    S.poolViewOn = !S.poolViewOn;
+    poolBtn.classList.toggle('on', S.poolViewOn);
+    poolBtn.setAttribute('aria-pressed', S.poolViewOn ? 'true' : 'false');
+    if (S.poolViewOn) {
+      showCaption('The Lotus Pool, whole — the water, the lotus and the carved rim in one view.');
+    } else {
+      showCaption('Back at your own eyes.');
+    }
+  });
+}
+let poolNearShown = null;
+function syncPoolButton() {
+  if (!poolBtn || !camTools) return;
+  const near = !!(world.poolZone && world.poolZone(S.pos.x, S.pos.z));
+  // walking out of the water hands the view back before the button disappears
+  if (!near && S.poolViewOn) { S.poolViewOn = false; poolBtn.classList.remove('on'); }
+  if (near !== poolNearShown) {
+    poolNearShown = near;
+    camTools.classList.toggle('pool', near);
+  }
+  // …and walking at all gives it back, so the lens never films a back she has left
+  if (S.poolViewOn && (joy.mag > 0.25 || S.speed01 > 0.06 || S.journey || input.keys.size)) {
+    S.poolViewOn = false;
+    poolBtn.classList.remove('on');
+  }
+}
 dialog.querySelector('button').addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => { S.act = null; });
 
@@ -2202,6 +2347,7 @@ function tick(now) {
   }
   refreshAction();
   refreshCaption(now);
+  syncPoolButton();
 
   if (S.started) {
     const t0 = performance.now();
@@ -2242,9 +2388,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b28';
+window.__build = 'b29';
 window.__courtyard = {
-  build: 'b28', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b29', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
   makeNameTag, attachNameTag, myName, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
 };
@@ -2278,6 +2424,9 @@ window.__advance = (seconds, dt = 0.05, snap = true) => {
 
 // the camera's own state, for the b27 stair/hall checks
 window.__clearAt = (yaw, dist) => clearDistance(yaw, dist);
+// b29: camera-only stepping for sweeps — the body stays where it is put and only
+// the follow camera is advanced, so a hundred spots can be checked in one go.
+window.__camOnly = (dt = 1 / 60, snap = false) => updateCamera(dt, snap);
 window.__camState = () => ({
   use: +S.camUse.toFixed(3), lift: +S.camLift.toFixed(3), off: +S.camYawOff.toFixed(3),
   dist: +S.camDist.toFixed(3), focus: +S.camFocusY.toFixed(3),

@@ -19,7 +19,7 @@
 <meta name="twitter:image" content="https://sangja8412-lang.github.io/lamp-courtyard/og-cover.jpg">
 <meta name="twitter:image:alt" content="A small visitor walks toward a lamp-lit temple hall at dusk, the sun setting behind its spire.">
 <title>Lamp Courtyard</title>
-<link rel="stylesheet" href="./style.css?v=b28">
+<link rel="stylesheet" href="./style.css?v=b29">
 </head>
 <body>
 <canvas id="scene" aria-label="A 3D temple courtyard at dusk. Walk with the dial at the bottom left, drag the view to look around."></canvas>
@@ -51,6 +51,9 @@
     </button>
     <button class="icon cam" id="recenter" aria-label="Bring the view back behind the visitor" title="Behind the visitor">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.6a5.4 5.4 0 1 0 4.6 2.6"/><path d="M16.4 4.8v4.4h-4.4"/><circle cx="12" cy="12" r="1.6"/></svg>
+    </button>
+    <button class="icon cam" id="pool-view" aria-label="Look out over the whole lotus pool" title="The whole pool">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.6 12s3.7-5.6 9.4-5.6S21.4 12 21.4 12s-3.7 5.6-9.4 5.6S2.6 12 2.6 12z"/><circle cx="12" cy="12" r="2.5"/></svg>
     </button>
   </div>
 
@@ -84,7 +87,7 @@
     <p>The temple steps are straight ahead from the courtyard. The bell garden lies to the left; the lotus pool to the right. The stone stair up the hall's west flank leads to the roof terrace; the path round the pool climbs to the hill terrace. Behind you the stone path leaves the courtyard's south corners for the meadow and its brook.</p>
     <ul>
       <li><b>Walk</b> — hold the dial, or tap the ground to walk there.</li>
-      <li><b>Look</b> — drag anywhere on the view. Pinch (or the +/− buttons at the right) to zoom, and the round arrow to bring the view back behind you.</li>
+      <li><b>Look</b> — drag anywhere on the view. Pinch (or the +/− buttons at the right) to zoom, and the round arrow to bring the view back behind you. By the lotus pool a fourth button (an eye) lays the whole pool out before you.</li>
       <li><b>Act</b> — the gold button offers what is nearby; the character walks over and does it.</li>
       <li><b>Namaste</b> — the small button beside it joins your palms, wherever you stand.</li>
       <li><b>Sit</b> — the other small button sits you down right where you are: on a mat, a bench, the hall floor, the grass or the stone walk. Press it again, or walk, to get up.</li>
@@ -93,7 +96,7 @@
       <b>Courtyard</b> — chime the eave bells, sit on a bench.<br>
       <b>Lamp Hall</b> — light any of five lamps, light incense at either side or in the forecourt, lay marigolds at the shrine or in either offering bowl, ring the door bells, sit on one of six mats.<br>
       <b>Flower Garden</b> — ring the temple bell, offer flowers, tie a wish ribbon on the banyan, sit among the flowers.<br>
-      <b>Lotus Pool</b> — touch the water from three shores, float a clay lamp at three, sit on either pool bench.<br>
+      <b>Lotus Pool</b> — touch the water from three shores, float a clay lamp at three, sit on either pool bench; press the eye by the zoom buttons to see the whole pool at once.<br>
       <b>Roof Terrace</b> — climb the stone stair up the hall's west flank: sit on the two cushions at the front rail, light or put out the terrace lamp, look down over the garden and the pool.<br>
       <b>The Tower</b> — stand at its south face on the roof and the gold button offers <i>Climb the tower</i>: seven carved shelves, hand over hand, to the crown. On a shelf the button stops you to look around, and presses again to carry on; from the top it brings you back down.<br>
       <b>Meadow Walk</b> — out of the courtyard's south corners, a stone path round a field: a brook to cross on stepping stones, a pipal rest under the old tree, a small field shrine, and a bench at the far edge looking back at the tower.<br>
@@ -121,6 +124,6 @@
   <form method="dialog"><button>Resume walking</button></form>
 </dialog>
 
-<script type="module" src="./app.js?v=b28"></script>
+<script type="module" src="./app.js?v=b29"></script>
 </body>
 </html>
