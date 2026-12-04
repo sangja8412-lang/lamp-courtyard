@@ -115,7 +115,8 @@ the sacred landscape the temple was built to face:
   with a halo, and two veils of dusk cloud.
 - **Fireflies** rise and wander over the grounds all evening.
 
-All of it is a handful of draw calls (204 at the roof, five fewer than b25) and no lights.
+All of it is a handful of draw calls (204 at the roof, nineteen fewer than b25) and no
+new lights.
 
 ### The camera on the stair and the roof (b26)
 
