@@ -131,7 +131,6 @@ function attachNameTag(object3d, name, height = VISITOR_METRICS.labelY) {
   tag.position.set(0, height, 0);
   return tag;
 }
-const visitors = [{ root: visitor.root, tag: myTag }];
 
 // Where the arms hang from, so the greeting can roll the shoulders forward and
 // put them back afterwards.
@@ -1028,7 +1027,8 @@ function tapGround(clientX, clientY) {
   const point = new THREE.Vector3();
   let hit = null;
   // sample the ground plane at the point where the ray reaches each height
-  for (const h of [0.42, 1.25, 0]) {
+  // (the roof terrace first: tapping the deck up there must walk on the deck)
+  for (const h of [4.45, 1.25, 0.42, 0]) {
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -h);
     if (ray.ray.intersectPlane(plane, point)) {
       if (Math.abs(world.heightAt(point.x, point.z, S.pos.y) - h) < 0.25) { hit = point.clone(); break; }
