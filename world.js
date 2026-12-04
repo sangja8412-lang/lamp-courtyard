@@ -494,7 +494,16 @@ export function buildWorld(scene, T, renderer) {
   // a triangular shoulder, so the outline breaks like rock instead of rolling
   // like a hill; the crest catches the sunset on the side the sun is on, and the
   // highest ranges carry a little snow.
-  function sacredRidge({ radius, height, seed, peaks = 9, base, crest, warm = 0.55, snow = 0 }) {
+  //
+  // b30 — aerial perspective. The ranges used to be one dark plum each, the
+  // nearest almost black, so the near range carried the same weight as the
+  // temple's own roof and the two silhouettes fought. Now each range is painted
+  // on a ladder: a foot, a body and a crest of its own, and every range further
+  // out starts higher up that ladder than the one before it — lighter, dustier
+  // and warmer, until the fifth range is nearly the colour of the sunset it
+  // stands in. The temple's warm roof is left as the darkest, crispest shape in
+  // the frame.
+  function sacredRidge({ radius, height, seed, peaks = 9, foot, body, crest, warm = 0.55, snow = 0, facet = 0 }) {
     let s = seed >>> 0;
     const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     const segs = 420;
@@ -537,16 +546,40 @@ export function buildWorld(scene, T, renderer) {
     const verts = [];
     const cols = [];
     // The ranges are silhouettes: the rock is darker than the sky at every
-    // height, and only the very crest takes the sunset. (b26 first pass let the
+    // height, and only the very crown takes the sunset. (b26 first pass let the
     // warm mix run to nearly full sun colour, and the far range read as a pale
     // wall instead of a mountain.)
-    const cBase = new THREE.Color(base);
+    const cFoot = new THREE.Color(foot);
+    const cBody = new THREE.Color(body);
     const cCrest = new THREE.Color(crest);
     const cWarm = new THREE.Color(0xc08068);
     const cSnow = new THREE.Color(0xd9b8b0);
     const top = new THREE.Color();
-    const bottom = new THREE.Color();
-    const mid = new THREE.Color();
+    const bodyC = new THREE.Color();
+    const footC = new THREE.Color();
+    // the crest of the range at one angle — the crown takes the light, and only
+    // on the side the sun is on
+    const crestAt = (face, lift) => {
+      // b30: the warm rim is capped — the far ranges were mixing most of the way
+      // to the sunset colour and their crowns washed out to the same value as the
+      // sky behind them, which lost the silhouette the range is made of
+      top.copy(cCrest).lerp(cWarm, Math.min(0.55, warm * face * lift * lift * 1.15));
+      if (snow > 0) top.lerp(cSnow, snow * Math.max(0, lift - 0.58) * 1.6);
+      return top;
+    };
+    // b30: the range is not one flat cut-out. A flank that climbs toward the
+    // sunset takes the light and the flank that falls away from it keeps the
+    // shadow, so every summit is lit on one side and dark on the other, and the
+    // range reads as folded rock. (A curtain of vertical triangles has no real
+    // normal to light, so this is written into the vertex colours; the far ranges
+    // lose the relief to the haze, which is what distance does to it anyway.)
+    const shadeAt = (ang) => {
+      const rise = profile(ang + 0.012) - profile(ang - 0.012);
+      const sunSide = Math.sin(SUN_AZ - ang) >= 0 ? 1 : -1;
+      const relief = Math.max(-1, Math.min(1, rise * 2.6)) * sunSide;
+      const grain = 0.62 * Math.sin(ang * 26.7 + seed * 1.7) + 0.38 * Math.sin(ang * 59.3 - seed);
+      return 1 + facet * (0.72 * relief + 0.28 * grain);
+    };
     for (let i = 0; i < segs; i += 1) {
       const a0 = (i / segs) * Math.PI * 2;
       const a1 = ((i + 1) / segs) * Math.PI * 2;
@@ -558,16 +591,30 @@ export function buildWorld(scene, T, renderer) {
       const face1 = 0.5 + 0.5 * Math.cos(a1 - SUN_AZ);
       const lift0 = Math.min(1, h0 / height);
       const lift1 = Math.min(1, h1 / height);
-      top.copy(cCrest).lerp(cWarm, Math.min(1, warm * face0 * lift0 * lift0 * 1.15));
-      if (snow > 0) top.lerp(cSnow, snow * Math.max(0, lift0 - 0.58) * 1.6);
-      bottom.copy(cBase);
-      mid.copy(cBase).lerp(cCrest, 0.55 + 0.30 * warm);
-      verts.push(x0, -3, z0, x1, -3, z1, x1, h1, z1);
-      cols.push(bottom.r, bottom.g, bottom.b, bottom.r, bottom.g, bottom.b, top.r, top.g, top.b);
-      top.copy(cCrest).lerp(cWarm, Math.min(1, warm * face1 * lift1 * lift1 * 1.15));
-      if (snow > 0) top.lerp(cSnow, snow * Math.max(0, lift1 - 0.58) * 1.6);
-      verts.push(x0, -3, z0, x1, h1, z1, x0, h0, z0);
-      cols.push(bottom.r, bottom.g, bottom.b, top.r, top.g, top.b, top.r, top.g, top.b);
+      const sh0 = shadeAt(a0);
+      const sh1 = shadeAt(a1);
+      // the body of the range stands at four tenths of its own height, so a low
+      // shoulder and a tall summit each get their own gradient instead of the
+      // whole range wearing one flat tone
+      const m0 = -3 + (h0 + 3) * 0.42;
+      const m1 = -3 + (h1 + 3) * 0.42;
+      const f0 = footC.copy(cFoot).multiplyScalar(1 + (sh0 - 1) * 0.5);
+      const b0 = bodyC.copy(cBody).multiplyScalar(sh0).lerp(cWarm, 0.06 * warm * face0);
+      const fr = f0.r, fg = f0.g, fb = f0.b;
+      const br = b0.r, bg = b0.g, bb = b0.b;
+      // foot to body
+      verts.push(x0, -3, z0, x1, -3, z1, x1, m1, z1);
+      cols.push(fr, fg, fb, fr, fg, fb, br, bg, bb);
+      verts.push(x0, -3, z0, x1, m1, z1, x0, m0, z0);
+      cols.push(fr, fg, fb, br, bg, bb, br, bg, bb);
+      // body to crest
+      crestAt(face0, lift0);
+      const c0r = top.r * sh0, c0g = top.g * sh0, c0b = top.b * sh0;
+      verts.push(x0, m0, z0, x1, m1, z1, x1, h1, z1);
+      cols.push(br, bg, bb, br, bg, bb, c0r, c0g, c0b);
+      crestAt(face1, lift1);
+      verts.push(x0, m0, z0, x1, h1, z1, x0, h0, z0);
+      cols.push(br, bg, bb, top.r * sh1, top.g * sh1, top.b * sh1, c0r, c0g, c0b);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
@@ -577,14 +624,32 @@ export function buildWorld(scene, T, renderer) {
     return mesh;
   }
 
-  // near shades first, then the three sacred ranges, each lighter and hazier.
-  // They stand tall on purpose: a range 130 m off that only rises 20 m reads as a
-  // stripe, while 45 m of rock against this vestibule of sky reads as a mountain.
-  scene.add(sacredRidge({ radius: 96, height: 19, seed: 31, peaks: 12, base: 0x221c31, crest: 0x322946, warm: 0.32 }));
-  scene.add(sacredRidge({ radius: 130, height: 32, seed: 23, peaks: 13, base: 0x281f3a, crest: 0x413455, warm: 0.44 }));
-  scene.add(sacredRidge({ radius: 178, height: 48, seed: 17, peaks: 14, base: 0x32264a, crest: 0x57416b, warm: 0.52, snow: 0.14 }));
-  scene.add(sacredRidge({ radius: 236, height: 64, seed: 9, peaks: 15, base: 0x3c2d54, crest: 0x6d5379, warm: 0.60, snow: 0.26 }));
-  scene.add(sacredRidge({ radius: 306, height: 82, seed: 2, peaks: 16, base: 0x463460, crest: 0x806486, warm: 0.66, snow: 0.36 }));
+  // The five ranges, nearest first, on one ladder of value and warmth: the foot
+  // 0x3a3050 is the valley's own shadow and the fifth crest 0xa88da1 is almost
+  // the sunset it stands in, so each range steps visibly back from the one in
+  // front of it. They stand tall on purpose: a range 130 m off that only rises
+  // 20 m reads as a stripe, while 45 m of rock against this vestibule of sky
+  // reads as a mountain.
+  scene.add(sacredRidge({
+    radius: 96, height: 19, seed: 31, peaks: 12, warm: 0.30, facet: 0.18,
+    foot: 0x1e1929, body: 0x332a45, crest: 0x4d3f5f,
+  }));
+  scene.add(sacredRidge({
+    radius: 130, height: 32, seed: 23, peaks: 13, warm: 0.40, facet: 0.12,
+    foot: 0x272034, body: 0x3f3452, crest: 0x5d4c70,
+  }));
+  scene.add(sacredRidge({
+    radius: 178, height: 48, seed: 17, peaks: 14, warm: 0.48, snow: 0.12, facet: 0.07,
+    foot: 0x322745, body: 0x4d3f62, crest: 0x705e7f,
+  }));
+  scene.add(sacredRidge({
+    radius: 236, height: 64, seed: 9, peaks: 15, warm: 0.56, snow: 0.22, facet: 0.04,
+    foot: 0x3f3053, body: 0x5c4a72, crest: 0x846f8c,
+  }));
+  scene.add(sacredRidge({
+    radius: 306, height: 82, seed: 2, peaks: 16, warm: 0.62, snow: 0.30, facet: 0.02,
+    foot: 0x4e3b64, body: 0x6f5c80, crest: 0x9e8496,
+  }));
 
   // Bands of warm haze caught between the ranges: a cylinder of soft light stood
   // just in front of each range, so the crest of the one behind rises out of it.
@@ -613,10 +678,11 @@ export function buildWorld(scene, T, renderer) {
     mesh.renderOrder = -4;
     return mesh;
   }
-  scene.add(hazeBand(88, 0.4, 7, 0xffb98a, 0.13));
-  scene.add(hazeBand(126, 1.2, 11, 0xffa88a, 0.11));
-  scene.add(hazeBand(176, 2.4, 16, 0xff9f96, 0.09));
-  scene.add(hazeBand(236, 5.0, 22, 0xffb2a2, 0.07));
+  scene.add(hazeBand(88, 0.3, 8, 0xffb98a, 0.15));
+  scene.add(hazeBand(126, 1.0, 12, 0xffa88a, 0.13));
+  scene.add(hazeBand(176, 2.0, 17, 0xff9f96, 0.11));
+  scene.add(hazeBand(236, 4.4, 23, 0xffb2a2, 0.09));
+  scene.add(hazeBand(306, 8.0, 30, 0xffc0a6, 0.07));
 
   // the valley floor: the near bank, then the broad river, then the far bank
   const VALLEY_Y = 0.0;

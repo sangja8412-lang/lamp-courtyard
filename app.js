@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b29';
-import { createTextures } from './textures.js?v=b29';
-import { buildWorld, ROOF } from './world.js?v=b29';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b29';
-import { AudioEngine } from './audio.js?v=b29';
+import * as THREE from './three.module.js?v=b30';
+import { createTextures } from './textures.js?v=b30';
+import { buildWorld, ROOF } from './world.js?v=b30';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b30';
+import { AudioEngine } from './audio.js?v=b30';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -2388,9 +2388,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b29';
+window.__build = 'b30';
 window.__courtyard = {
-  build: 'b29', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b30', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
   makeNameTag, attachNameTag, myName, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
 };

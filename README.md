@@ -102,7 +102,7 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b29`. Module imports carry `?v=b29` so browsers pick up a new version.
+- Build `b30`. Module imports carry `?v=b30` so browsers pick up a new version.
 
 ## The far view (b26)
 
@@ -309,3 +309,51 @@ enters the lane, unchanged; the frames with the camera inside stone fall from 43
 in that walk and from 11 to 0 in the southbound one. The b28 checks (stairs, hall,
 roof, lane, tower, meadow) come back identical: 100 cases, the same 8 pre-existing
 flags, min camera-to-head 0.65 m.
+
+## The ranges step back (b30)
+
+A note on the r/threejs post (`u/plus2link`) put the background in words better than
+any of the build notes had: *the ranges read as layers, but each layer is a single
+tone at nearly the same value, so the nearest range competes with the temple roof*.
+Looking at the terrace view, that is exactly what was happening — five flat curtains
+of plum, the nearest almost black (perceived luminance 0.12 at the foot, 0.18 at the
+crest), so the heaviest shape in the frame above the temple was not the temple.
+
+Each range is now painted in three bands of its own colour — a **foot** in the
+valley's shadow, a **body**, and a **crest** that takes the last light — on a
+mid-height ring at 42 % of the range's ownheight, so a low shoulder and a tall summit
+each get their own gradient. The five ranges sit on one ladder, nearest first:
+
+| range | radius (m) | foot | body | crest |
+| --- | --- | --- | --- | --- |
+| 1 (near) | 96 | 0.11 | 0.18 | 0.27 |
+| 2 | 130 | 0.14 | 0.22 | 0.32 |
+| 3 | 178 | 0.17 | 0.27 | 0.39 |
+| 4 | 236 | 0.21 | 0.32 | 0.46 |
+| 5 (far) | 306 | 0.26 | 0.39 | 0.54 |
+
+(perceived luminance, 0–1; the sunset behind them runs 0.63–0.70). Two more things do
+the depth:
+
+- **Relief.** A flank that climbs toward the sunset takes the light and the flank
+  that falls away keeps the shadow, so every summit is lit on one side and dark on
+  the other (a curtain of vertical triangles has no normal to light, so it is written
+  into the vertex colours). The far ranges lose the relief to the haze, which is what
+  distance does to it anyway.
+- **A capped warm rim**, so a crown never mixes more than 55 % of the way to the
+  sunset colour — uncapped, the far crests washed out to the same value as the sky
+  and their silhouettes went with them. A fifth haze band now stands in front of the
+  farthest range.
+
+The temple's own roofs are warm and much darker than any range now, so they are the
+crispest dark shape in the frame. Cost: **one more draw call** (the new haze band) and
+4,280 more triangles (four triangles a segment instead of two, five ranges); the
+ranges are still one unlit mesh each, no lights.
+
+Checked at 390×844 (`tools/b30_views.py`, `tools/b30_shots.py`, before/after in
+`shots/b30/`): the terrace rail, the tower crown, the temple roof, the meadow and due
+east/west all keep the ladder, with the console clean. The b29 pool work is intact —
+`tools/b29_check.py` returns the same numbers as b29 (the whole rim inside the frame
+at the lookout, max |x| 0.93, |y| 0.49; lane gap 3.17 m, lookout gap 8.68 m) — and
+`tools/b28_verify.py` walks every leg of the meadow and climbs the tower to the
+summit unchanged.
