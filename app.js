@@ -672,7 +672,10 @@ function applyPose(dt) {
   visitor.root.position.set(S.pos.x, rootY, S.pos.z);
   if (S.sitting) {
     const seat = S.sitting;
-    visitor.root.rotation.y = seat.yaw + Math.PI;
+    // turn onto the seat smoothly instead of flicking round to face away from it
+    const want = seat.yaw + Math.PI;
+    const diff = ((want - visitor.root.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    visitor.root.rotation.y += diff * (1 - Math.exp(-9 * dt));
   } else {
     visitor.root.rotation.y = S.yaw + Math.PI;
   }
