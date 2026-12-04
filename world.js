@@ -1327,22 +1327,27 @@ export function buildWorld(scene, T, renderer) {
           petals.push({ x: lx + Math.cos((i / 8) * 6.283) * 0.26, y: ROOF_Y + 1.60, z: lz + Math.sin((i / 8) * 6.283) * 0.26 });
         }
         temple.add(instanced(new THREE.BoxGeometry(0.06, 0.22, 0.02), M.carvedDeep, petals, { cast: false }));
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.35 }));
-        bulb.position.set(lx, ROOF_Y + 1.78, lz);
-        temple.add(bulb);
+        // the flame stands out of the bowl, so lighting it reads from across the
+        // roof even when the shade hides the wick
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.055, 0.2, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0 }),
+        );
+        flame.position.set(lx, ROOF_Y + 2.07, lz);
+        temple.add(flame);
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffb060, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-        glow.position.set(lx, ROOF_Y + 1.80, lz);
-        glow.scale.setScalar(1.4);
+        glow.position.set(lx, ROOF_Y + 2.09, lz);
+        glow.scale.setScalar(1.5);
         temple.add(glow);
         const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.halo, color: 0xffb066, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-        halo.position.set(lx, ROOF_Y + 1.82, lz);
+        halo.position.set(lx, ROOF_Y + 2.11, lz);
         halo.scale.setScalar(2.6);
         temple.add(halo);
-        const light = new THREE.PointLight(0xffb066, 0, 10, 2);
-        light.position.set(lx, ROOF_Y + 1.78, lz);
+        const light = new THREE.PointLight(0xffb066, 0, 11, 2);
+        light.position.set(lx, ROOF_Y + 2.05, lz);
         temple.add(light);
         hall.lampClusters.roofLamp = {
-          level: 0, flames: [{ mesh: bulb, glow }], halo, light, x: lx, y: ROOF_Y + 1.78, z: lz,
+          level: 0, flames: [{ mesh: flame, glow }], halo, light, x: lx, y: ROOF_Y + 2.07, z: lz,
         };
         circle(lx, lz, 0.34, ROOF_Y + 0.9, ROOF_Y);
       }
