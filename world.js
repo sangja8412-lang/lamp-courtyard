@@ -154,38 +154,57 @@ function rippleNormalCanvas() {
   return c;
 }
 
-// A thin crescent moon, drawn rather than textured: a lit disc with a second disc
-// taken out of it. b26 left a fat half-lit shape inside a wide glow and hung it in
-// the sky at 5.4° across, so from the roof it read as a white arch behind the
-// place badge rather than a moon. b27 keeps it a clean sliver on a transparent
-// canvas — no disc of haze round it — and the sprite is a quarter the size.
+// A crescent moon, drawn rather than textured: the lit limb of a disc with a
+// second disc taken out of it, the two arcs meeting on the disc's own edge.
+// b27 cut it to a 0.2 r sliver inside a bloom that the same cut then punched
+// through, so on a phone it read as a thin white ring rather than a moon — the
+// b31 note that came with a screenshot said as much. b31 draws the crescent as
+// one closed path (outer arc, then the cut disc's arc back), with a real
+// thickness at its waist, a warm ivory face that goes a shade amber toward the
+// horns, and a soft bloom that follows the shape instead of a disc round it.
 function srcMoon(canvas, size) {
   const ctx = canvas.getContext('2d');
-  const r = size * 0.42;                 // the moon's own disc
-  const cx = size / 2;
-  const cy = size / 2;
-  // a very soft bloom, kept inside the disc's own footprint so it cannot read
-  // as a ring or a portal
-  const g = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r * 1.06);
-  g.addColorStop(0, 'rgba(255,244,222,0.42)');
-  g.addColorStop(1, 'rgba(255,232,190,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.06, 0, Math.PI * 2);
-  ctx.fill();
-  // the lit sliver: the disc, with a slightly smaller disc taken out of it a
-  // little to one side (0.13 r of thickness — a thin crescent, not a half moon)
+  const cx = size / 2, cy = size / 2;
+  const R = size * 0.19;        // the moon's own disc; the rest of the canvas is
+                                // its bloom, which needs room to fade out
+  const d = R * 0.56;           // the cut disc's centre, off toward the dark limb
+  const R2 = R * 0.92;          // and its radius — the waist of the crescent is
+                                // about a third of the disc across
+  // where the two circles cross: the horns
+  const x = (d * d + R * R - R2 * R2) / (-2 * d);
+  const y = Math.sqrt(Math.max(0, R * R - x * x));
+  const a = Math.atan2(y, x);        // horn angle on the lit disc
+  const b = Math.atan2(y, x + d);    // …and on the cut disc
+  const crescent = () => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, -a, a, false);        // round the lit limb
+    ctx.arc(cx - d, cy, R2, b, -b, true);    // and back along the cut
+    ctx.closePath();
+  };
+  ctx.clearRect(0, 0, size, size);
+  // the face: brightest along the lit limb, going amber where the horns thin
+  const face = ctx.createLinearGradient(cx + R * 0.8, cy - R * 0.3, cx + R * 0.1, cy + R * 0.4);
+  face.addColorStop(0, 'rgba(255, 251, 238, 1)');
+  face.addColorStop(0.55, 'rgba(255, 243, 216, 1)');
+  face.addColorStop(1, 'rgba(246, 224, 184, 1)');
+  // two passes of bloom, wide and faint then close and warm, then the face
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.clip();
-  ctx.fillStyle = 'rgba(255,249,235,0.99)';
-  ctx.fillRect(0, 0, size, size);
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.beginPath();
-  ctx.arc(cx - r * 0.19, cy - r * 0.06, r * 0.97, 0, Math.PI * 2);
+  ctx.shadowColor = 'rgba(255, 219, 158, 0.55)';
+  ctx.shadowBlur = R * 1.55;
+  ctx.fillStyle = face;
+  crescent();
   ctx.fill();
   ctx.restore();
+  ctx.save();
+  ctx.shadowColor = 'rgba(255, 234, 194, 0.85)';
+  ctx.shadowBlur = R * 0.5;
+  ctx.fillStyle = face;
+  crescent();
+  ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = face;
+  crescent();
+  ctx.fill();
 }
 
 /* --------------------------------- world ---------------------------------- */
@@ -406,30 +425,34 @@ export function buildWorld(scene, T, renderer) {
     starField = mat;
   }
 
-  // the thin crescent moon, high over the north-east, with a soft halo round it
+  // the crescent moon, high over the north-east, with a soft bloom round it
   {
-    const W = 256;
+    const W = 512;
     const c = document.createElement('canvas');
+    c.width = W; c.height = W;
     srcMoon(c, W);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    // b27: a small moon, kept clear of the top-centre place badge — it sits about
-    // 25° up and a little east of due north, where the roof terrace's own view
-    // (over the railing to the valley) has open sky beside the badge.
+    // b27: kept clear of the top-centre place badge — it sits about 25° up and a
+    // little east of due north, where the roof terrace's own view (over the
+    // railing to the valley) has open sky beside the badge.
+    // b31: …and big enough to read as a moon from a phone: the disc is 2.0° of
+    // sky (about 28 px of a 390-wide portrait frame, where b27's was 17) and the
+    // bloom fades out inside the sprite.
     const dir = new THREE.Vector3(0.55, 0.34, 0.76).normalize();
     const moon = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.95,
+      map: tex, transparent: true, depthWrite: false, fog: false, opacity: 0.97,
     }));
     moon.name = 'crescentMoon';
     moon.position.copy(dir).multiplyScalar(360);
-    moon.scale.setScalar(9.5);
+    moon.scale.setScalar(34.0);
     scene.add(moon);
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: T.halo, color: 0xffe9c4, transparent: true, opacity: 0.20,
+      map: T.halo, color: 0xffe9c4, transparent: true, opacity: 0.15,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
     }));
     halo.position.copy(dir).multiplyScalar(363);
-    halo.scale.setScalar(26);
+    halo.scale.setScalar(62);
     scene.add(halo);
   }
 
@@ -3890,6 +3913,19 @@ export function buildWorld(scene, T, renderer) {
     lay(16.9, -33.1, 16.9, -22.4);
     lay(16.9, -22.4, 16.9, -18.2);
     scene.add(instanced(new THREE.BoxGeometry(0.48, 0.26, 0.34), std({ map: repeat(T.stone, 1, 1), color: 0xd9b48f, roughness: 0.97 }), wall, { cast: false }));
+
+    // b31: the wall is what the meadow ends on, so it has to be more than a
+    // picture. The boundary sat 0.4 m inside the walking bounds with nothing
+    // solid under it, and the visitor walked straight in and stood buried to the
+    // chest in its stones before coming out the far side — the note that came
+    // with the recording. One band along each run, three stones high, and
+    // `cam: false` so the lens still sees over it (the bench at the far edge is
+    // looked at from behind the wall).
+    const WALL_TOP = 0.82;
+    const WALL_HALF = 0.24;
+    rect(-17.0 - WALL_HALF, 16.9 + WALL_HALF, -33.1 - WALL_HALF, -33.1 + WALL_HALF, WALL_TOP, 0, { cam: false });
+    rect(-17.0 - WALL_HALF, -17.0 + WALL_HALF, -33.1 - WALL_HALF, -18.2 + WALL_HALF, WALL_TOP, 0, { cam: false });
+    rect(16.9 - WALL_HALF, 16.9 + WALL_HALF, -33.1 - WALL_HALF, -18.2 + WALL_HALF, WALL_TOP, 0, { cam: false });
   }
 
   // -- the pipal: the rest at the far corner of the field --
@@ -4385,8 +4421,37 @@ export function buildWorld(scene, T, renderer) {
     }
     return false;
   }
+  // b31: how far a point is from the nearest thing that stops a walking body —
+  // negative when the point is already inside one, and more negative the deeper
+  // it goes. Only the recovery in the walking code reads this: when the visitor
+  // is standing inside something (a seat that lands her in the brook's fence, a
+  // collider added under her feet) a step that takes her further out is allowed,
+  // because a body inside stone can only be walked out of — refusing every step
+  // is exactly how the pipal rest held her fast after standing up.
+  function clarity(x, z, y, pad = 0.24) {
+    let best = Math.min(x - BOUNDS.minX, BOUNDS.maxX - x, z - BOUNDS.minZ, BOUNDS.maxZ - z) - pad;
+    for (const r of world.colliders.rects) {
+      if ((r.base ?? 0) > y + 1.1) continue;
+      if ((r.top ?? 99) <= y + 0.05) continue;
+      const ox = Math.max(r.minX - x, x - r.maxX);
+      const oz = Math.max(r.minZ - z, z - r.maxZ);
+      let d;
+      if (ox > 0 || oz > 0) d = Math.hypot(Math.max(0, ox), Math.max(0, oz)) - pad;
+      else d = -Math.min(x - r.minX, r.maxX - x, z - r.minZ, r.maxZ - z);
+      if (d < best) best = d;
+    }
+    for (const c of world.colliders.circles) {
+      if ((c.base ?? 0) > y + 1.1) continue;
+      if ((c.top ?? 99) <= y + 0.05) continue;
+      const dist = Math.hypot(x - c.x, z - c.z);
+      const d = dist > c.r ? dist - c.r - pad : dist - c.r;
+      if (d < best) best = d;
+    }
+    return best;
+  }
   world.heightAt = heightAt;
   world.blocked = blocked;
+  world.clarity = clarity;
   world.bounds = BOUNDS;
   // b28: the view may stand a little outside the wall — a bench at the far edge
   // of the meadow is looked at from behind the dry-stone wall, and clamping the
@@ -5325,7 +5390,13 @@ export function buildWorld(scene, T, renderer) {
     /* ---- the meadow walk ---- */
     pipalSeat: {
       action: 'sit', label: 'Sit under the pipal',
-      stand: { x: PLAZA.x + 0.30, z: PLAZA.z + 1.95 }, look: { x: PLAZA.x, z: PLAZA.z, y: 0.55 }, radius: 1.9,
+      // b31: the stand spot used to be 1.95 m north of the plaza, inside the
+      // brook's no-wading band that runs under the plaza's north rim — standing up
+      // from the seat landed her in it, and every step was refused, so she could
+      // not walk away at all (the screenshot with this note). The spot is now on
+      // the plaza's south-east side, on the ring path and clear of both the trunk
+      // and the fence.
+      stand: { x: PLAZA.x + 0.45, z: PLAZA.z - 0.55 }, look: { x: PLAZA.x, z: PLAZA.z, y: 0.55 }, radius: 1.9,
       seat: { x: PLAZA.x - 0.10, z: PLAZA.z + 0.30, y: 0.27, yaw: 0.45, camYaw: 0.45, style: 'floor', dist: 5.0, spot: 'pipal' },
     },
     fieldBench: {

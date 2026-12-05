@@ -1,8 +1,8 @@
-import * as THREE from './three.module.js?v=b30';
-import { createTextures } from './textures.js?v=b30';
-import { buildWorld, ROOF } from './world.js?v=b30';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b30';
-import { AudioEngine } from './audio.js?v=b30';
+import * as THREE from './three.module.js?v=b31';
+import { createTextures } from './textures.js?v=b31';
+import { buildWorld, ROOF } from './world.js?v=b31';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b31';
+import { AudioEngine } from './audio.js?v=b31';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -231,6 +231,8 @@ const S = {
   camUse: 5.2,
   camFocusY: 1.1,
   camLift: 0,
+  camShoulder: 0,
+  camLeaf: 0,
   camOver: 0,
   poolView: 0,
   poolViewOn: false,
@@ -423,6 +425,22 @@ const CAM_PAD = 0.32;     // how far the camera stays off a wall or a roof edge
 const CAM_START_PAD = 0.20; // b27: …and how much it asks for right at her head
 const CAM_DEFAULT = 5.2;
 
+// b31: the boom rides off her right shoulder. An r/threejs note made the point
+// that the lens sat dead behind her head, so her back and cloak covered the very
+// ground she was walking into — the paving, the steps, the path between the beds.
+// The boom now stands a little to the right of her aim line and looks along it
+// instead of at her, which puts her on the left third of the frame and leaves the
+// way ahead open. The step is a fraction of the boom (a constant ~5° of framing)
+// so it holds when the view is zoomed, it is capped, and it falls away wherever
+// the spot has no room — a wall at her right, the 1.2 m stair slot, the climb over
+// her head at the pool.
+const SHOULDER_RATIO = 0.088;  // lateral step per metre of boom
+const SHOULDER_MIN = 0.12;     // …but never less than this on a short boom
+const SHOULDER_MAX = 0.62;     // …and never more than this on a long one
+const SHOULDER_AIM = 0.88;     // how much of the step the aim point takes: the look
+                               // stays parallel to her path rather than turning back
+const SHOULDER_DROP = 0.10;    // and a touch lower, so the ground ahead is in frame
+
 // b29: the lane beside the Lotus Pool. The hall's wall is 0.6 m behind her back and
 // the water is open in front, so the lens has nowhere to go but up: it climbs to
 // this height over her head and looks down the water she is facing instead of
@@ -608,6 +626,67 @@ function clampCameraToLine() {
     free = tc;
     if (tc >= 1) break;
   }
+}
+
+// b31: how much of the shoulder step a spot can carry. The boom's own spot has
+// already been found clear, but the lateral step is a new place in the world: a
+// wall at her right, a veranda column, the cheek of the stair. Quarters of the
+// step are tried from the widest down and the first free one is taken — free at
+// the lens's height, off the stone by the lens pad, and still with her head in
+// sight from there (a step that hid her behind a corner is no good).
+function shoulderRoom(bx, by, bz, yaw, want) {
+  if (want <= 0.001) return 0;
+  const rx = -Math.cos(yaw);   // the visitor's right, world
+  const rz = Math.sin(yaw);
+  for (let f = 1; f > 0.3; f -= 0.25) {
+    const px = bx + rx * want * f;
+    const pz = bz + rz * want * f;
+    if (by < world.heightAt(px, pz, by) + 0.3) continue;
+    if (world.camBlocked(px, by, pz, CAM_PAD)) continue;
+    if (!sightlineClear(camTarget.x, camTarget.y, camTarget.z, px, by, pz)) continue;
+    return want * f;
+  }
+  return 0;
+}
+
+// b31: the lens is not allowed to sit inside a crown. The dip under the leaves is
+// the first answer (b27) and it is taken before the camera is placed, but it is
+// refused where the tree's own trunk or a lamp post stands at that spot — a pad's
+// width away from a trunk counted as blocked — and the camera then stayed buried in
+// the leaves for as long as the walk went on: the whole frame green, the note that
+// came with the Meadow Walk recording. Here, once the camera is placed, a crown it
+// is standing in is read and the lens is moved out of it: under the leaves where
+// it can (a trunk is thin, so a tighter pad than the wall's is enough), otherwise
+// step in along its own line until the leaves are behind it, never closer than the
+// head gap. The move is eased in and out, so it cannot flicker frame to frame.
+const camLeafSpot = new THREE.Vector3();
+function outOfLeaves() {
+  const p = camera.position;
+  const floor = world.camDuck(p.x, p.y, p.z);
+  if (floor >= p.y - 0.02) return false;      // not in a crown
+  const ax = camTarget.x, ay = camTarget.y, az = camTarget.z;
+  // 1) the dip under the leaves, with a tighter pad — the trunk beside it is what
+  //    refused the ordinary dip, and 0.10 m off a trunk is not inside it
+  const low = Math.max(floor, world.heightAt(p.x, p.z, floor) + 0.3, ay - 0.35);
+  if (low < p.y
+    && !world.camBlocked(p.x, low, p.z, 0.1)
+    && sightlineClear(ax, ay, az, p.x, low, p.z)) {
+    camLeafSpot.set(p.x, low, p.z);
+    return true;
+  }
+  // 2) step in along the line the boom already keeps, until the crown is behind
+  const dx = p.x - ax, dy = p.y - ay, dz = p.z - az;
+  for (let f = 0.94; f > 0.32; f -= 0.06) {
+    const qx = ax + dx * f, qy = ay + dy * f, qz = az + dz * f;
+    if (Math.hypot(qx - ax, qy - ay, qz - az) < CAM_GAP) break;
+    if (world.camDuck(qx, qy, qz) < qy - 0.02) continue;
+    if (qy < world.heightAt(qx, qz, qy) + 0.35) continue;
+    if (world.camBlocked(qx, qy, qz, CAM_PAD)) continue;
+    if (!sightlineClear(ax, ay, az, qx, qy, qz)) continue;
+    camLeafSpot.set(qx, qy, qz);
+    return true;
+  }
+  return false;
 }
 
 function updateCamera(dt, snap = false) {
@@ -796,8 +875,6 @@ function updateCamera(dt, snap = false) {
   // for the feet, so a bench at the far edge can be looked at from behind it.
   const edge = 0.55;
   const cb = world.camBounds || world.bounds;
-  camWanted.x = Math.min(Math.max(camWanted.x, cb.minX + edge), cb.maxX - edge);
-  camWanted.z = Math.min(Math.max(camWanted.z, cb.minZ + edge), cb.maxZ - edge);
 
   // Foliage is soft: a crown hanging over the wanted spot must not swallow the
   // view. Rather than pulling the camera in (the body distance floor refuses to
@@ -816,9 +893,28 @@ function updateCamera(dt, snap = false) {
     }
   }
 
+  // b31: the step off her right shoulder, taken after the spot itself is settled
+  // so it is the lens's own place in the world that is tested. It eases in gently
+  // and out briskly — a wall arriving at her right should not leave the lens
+  // inside it for a fifth of a second.
+  const wantShoulderMax = Math.min(SHOULDER_MAX, Math.max(SHOULDER_MIN, use * SHOULDER_RATIO));
+  let wantShoulder = wantShoulderMax * (1 - over) * (1 - S.poolView);
+  if (flight) wantShoulder *= 0.35;   // the stair slot turns its own view aside
+  const shoulder = shoulderRoom(camWanted.x, camWanted.y, camWanted.z, yaw, wantShoulder);
+  S.camShoulder += (shoulder - S.camShoulder)
+    * (snap ? 1 : 1 - Math.exp(-(shoulder < S.camShoulder ? 12 : 4.5) * dt));
+  if (S.camShoulder < 0.002) S.camShoulder = 0;
+  const shX = -Math.cos(yaw);
+  const shZ = Math.sin(yaw);
+  camWanted.x += shX * S.camShoulder;
+  camWanted.z += shZ * S.camShoulder;
+
+  camWanted.x = Math.min(Math.max(camWanted.x, cb.minX + edge), cb.maxX - edge);
+  camWanted.z = Math.min(Math.max(camWanted.z, cb.minZ + edge), cb.maxZ - edge);
+
   if (window.__camDebugOn) {
     window.__camDbg = { wanted: camWanted.toArray(), duck, groundHere, yaw, use, lift: S.camLift,
-      off: S.camYawOff, view: S.camYawView, raw: S.camYaw, target: camTarget.toArray(),
+      shoulder: S.camShoulder, off: S.camYawOff, view: S.camYawView, raw: S.camYaw, target: camTarget.toArray(),
       bestOff, clear, clearHere, clearNow, flight, syaw: S.yaw, backOff, back: clearBack };
   }
   // b27: the smoothing lives in the turn, the distance and the lift above, so the
@@ -826,6 +922,11 @@ function updateCamera(dt, snap = false) {
   // between two spots that a post can trap it behind).
   camera.position.copy(camWanted);
   if (!flight) clampCameraToLine();
+  // b31: and not inside a crown (see outOfLeaves above)
+  const leafRoom = outOfLeaves();
+  S.camLeaf += ((leafRoom ? 1 : 0) - S.camLeaf) * (snap ? 1 : 1 - Math.exp(-14 * dt));
+  if (S.camLeaf < 0.002) S.camLeaf = 0;
+  if (S.camLeaf > 0 && leafRoom) camera.position.lerp(camLeafSpot, S.camLeaf);
   // b29: the water-side spot, blended over the follow spot. The lens sits above her
   // head and half a metre out over the pool — the only clear place in a lane 1.3 m
   // wide with the hall's wall at her back — and aims down the water she turned to.
@@ -858,6 +959,14 @@ function updateCamera(dt, snap = false) {
     camTarget.y + 0.02 + S.camLift * 0.38 + 0.42 * summit - aimDrop,
     camTarget.z + Math.cos(yaw) * aimFwd,
   );
+  // b31: the aim takes the shoulder step with it, so the view looks down the path
+  // beside her rather than turning back onto her; and it drops by a hand's width
+  // so the paving and the steps she is walking into are inside the frame.
+  if (S.camShoulder > 0.001) {
+    lookAt.x += shX * S.camShoulder * SHOULDER_AIM;
+    lookAt.z += shZ * S.camShoulder * SHOULDER_AIM;
+    lookAt.y -= SHOULDER_DROP * Math.min(1, S.camShoulder / SHOULDER_MAX);
+  }
   camera.lookAt(lookAt);
 
   // b29: the pool lookout. Press the eye beside the zoom controls while standing
@@ -1361,14 +1470,22 @@ function moveBy(dt) {
 
   const dx = S.vel.x * dt;
   const dz = S.vel.z * dt;
+  // b31: never freeze. If she is already standing inside something, a step that
+  // takes her further out of it is allowed whatever the blocker says — her body
+  // inside stone is only ever going to be walked out, and a refusal on both axes
+  // is what left her rooted to the ground under the pipal.
+  const stuckNow = world.blocked(S.pos.x, S.pos.z, 0.24, S.pos.y);
+  const clearNow = stuckNow ? world.clarity(S.pos.x, S.pos.z, S.pos.y) : 0;
+  const mayStep = (x, z) => !world.blocked(x, z, 0.24, S.pos.y)
+    || (stuckNow && world.clarity(x, z, S.pos.y) > clearNow + 1e-4);
   if (Math.abs(dx) > 0.00001) {
     const nx = S.pos.x + dx;
-    if (!world.blocked(nx, S.pos.z, 0.24, S.pos.y)) S.pos.x = nx;
+    if (mayStep(nx, S.pos.z)) S.pos.x = nx;
     else S.vel.x *= 0.2;
   }
   if (Math.abs(dz) > 0.00001) {
     const nz = S.pos.z + dz;
-    if (!world.blocked(S.pos.x, nz, 0.24, S.pos.y)) S.pos.z = nz;
+    if (mayStep(S.pos.x, nz)) S.pos.z = nz;
     else S.vel.z *= 0.2;
   }
   S.pos.y = world.heightAt(S.pos.x, S.pos.z, S.pos.y);
@@ -2388,9 +2505,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b30';
+window.__build = 'b31';
 window.__courtyard = {
-  build: 'b30', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b31', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
   makeNameTag, attachNameTag, myName, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
 };
@@ -2423,12 +2540,16 @@ window.__advance = (seconds, dt = 0.05, snap = true) => {
 };
 
 // the camera's own state, for the b27 stair/hall checks
-window.__clearAt = (yaw, dist) => clearDistance(yaw, dist);
-// b29: camera-only stepping for sweeps — the body stays where it is put and only
+window.__clearAt = (yaw, dist) => clearDistance(yaw, dist);// b29: camera-only stepping for sweeps — the body stays where it is put and only
 // the follow camera is advanced, so a hundred spots can be checked in one go.
 window.__camOnly = (dt = 1 / 60, snap = false) => updateCamera(dt, snap);
+// b31: the stick, set from a test instead of from a finger — the sit/stand/walk
+// checks need the same walk the joystick drives, in four directions, without a
+// pointer round trip per step.
+window.__joySet = (x = 0, y = 0, mag = 0) => { joy.x = x; joy.y = y; joy.mag = mag; };
 window.__camState = () => ({
   use: +S.camUse.toFixed(3), lift: +S.camLift.toFixed(3), off: +S.camYawOff.toFixed(3),
+  shoulder: +S.camShoulder.toFixed(3),
   dist: +S.camDist.toFixed(3), focus: +S.camFocusY.toFixed(3),
   cam: [+camera.position.x.toFixed(3), +camera.position.y.toFixed(3), +camera.position.z.toFixed(3)],
 });
