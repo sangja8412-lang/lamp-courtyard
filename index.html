@@ -19,7 +19,7 @@
 <meta name="twitter:image" content="https://sangja8412-lang.github.io/lamp-courtyard/og-cover.jpg">
 <meta name="twitter:image:alt" content="A small visitor walks toward a lamp-lit temple hall at dusk, the sun setting behind its spire.">
 <title>Lamp Courtyard</title>
-<link rel="stylesheet" href="./style.css?v=b31">
+<link rel="stylesheet" href="./style.css?v=b32">
 </head>
 <body>
 <canvas id="scene" aria-label="A 3D temple courtyard at dusk. Walk with the dial at the bottom left, drag the view to look around."></canvas>
@@ -41,6 +41,11 @@
   </header>
 
   <div class="place-pill" id="place">Courtyard</div>
+
+  <div class="live-row" id="live-row">
+    <span class="live-pill" id="live-count" title="Visitors walking the courtyard with you now"><i class="dot" aria-hidden="true"></i><span id="live-num">1 here</span></span>
+    <button class="greet-btn" id="hello" aria-label="Namaste — greet everyone in the courtyard" title="Namaste — greet everyone here">🙏 Namaste</button>
+  </div>
 
   <div class="cam-tools" id="cam-tools">
     <button class="icon cam" id="zoom-in" aria-label="Zoom in, closer to the visitor" title="Closer">
@@ -89,7 +94,7 @@
       <li><b>Walk</b> — hold the dial, or tap the ground to walk there.</li>
       <li><b>Look</b> — drag anywhere on the view. Pinch (or the +/− buttons at the right) to zoom, and the round arrow to bring the view back behind you. By the lotus pool a fourth button (an eye) lays the whole pool out before you.</li>
       <li><b>Act</b> — the gold button offers what is nearby; the character walks over and does it.</li>
-      <li><b>Namaste</b> — the small button beside it joins your palms, wherever you stand.</li>
+      <li><b>Namaste</b> — the small button beside it joins your palms, wherever you stand. In the shared courtyard the 🙏 button at the top sends that bow to everyone else here.</li>
       <li><b>Sit</b> — the other small button sits you down right where you are: on a mat, a bench, the hall floor, the grass or the stone walk. Press it again, or walk, to get up.</li>
     </ul>
     <p class="things">
@@ -102,7 +107,7 @@
       <b>Meadow Walk</b> — out of the courtyard's south corners, a stone path round a field: a brook to cross on stepping stones, a pipal rest under the old tree, a small field shrine, and a bench at the far edge looking back at the tower.<br>
       <b>Hill Terrace</b> — pause at the rail, sit on the stone seat or the terrace bench, wave at the valley lights.
     </p>
-    <p class="tiny">Sound is synthesised in the page — the bell, the singing bowl, the water and the footsteps.</p>
+    <p class="tiny">Sound is synthesised in the page — the bell, the singing bowl, the water and the footsteps. Other visitors are real people walking beside you: the lamp at the top counts who is here, their names float over their heads, and their bows answer yours.</p>
   </section>
 </div>
 
@@ -124,6 +129,6 @@
   <form method="dialog"><button>Resume walking</button></form>
 </dialog>
 
-<script type="module" src="./app.js?v=b31"></script>
+<script type="module" src="./app.js?v=b32"></script>
 </body>
 </html>

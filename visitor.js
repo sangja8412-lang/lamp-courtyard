@@ -332,14 +332,24 @@ export function createVisitor(T, seedOrOptions = {}) {
   // 마리골드 화환 — 목선에서 가슴으로 한 줄 드리운 작은 주황 꽃들
   {
     const garland = new THREE.Group();
-    const petals = 22;
-    for (let i = 0; i < petals; i += 1) {
-      const a = (i / petals) * Math.PI * 2;
-      const r = 0.118 + 0.012 * Math.cos(a * 2);
-      const flower = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), mats.marigold);
-      flower.position.set(Math.sin(a) * r, 0.196 - Math.cos(a * 2) * 0.052 - 0.028, -Math.abs(Math.cos(a)) * 0.028 - 0.022);
-      flower.scale.set(1.15, 0.9, 1);
-      garland.add(flower);
+    if (simple) {
+      // 멀리 있는 다른 방문자용: 꽃 22송이 대신 한 줄의 주황 띠 — 한 번의
+      // 드로우콜로 같은 마리골드를 두르고, 여럿이 늘어나도 화면이 무너지지 않는다
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.02, 6, 20), mats.marigold);
+      band.rotation.x = Math.PI / 2 - 0.08;
+      band.position.set(0, 0.166, -0.018);
+      band.scale.set(1, 0.88, 0.94);
+      garland.add(band);
+    } else {
+      const petals = 22;
+      for (let i = 0; i < petals; i += 1) {
+        const a = (i / petals) * Math.PI * 2;
+        const r = 0.118 + 0.012 * Math.cos(a * 2);
+        const flower = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), mats.marigold);
+        flower.position.set(Math.sin(a) * r, 0.196 - Math.cos(a * 2) * 0.052 - 0.028, -Math.abs(Math.cos(a)) * 0.028 - 0.022);
+        flower.scale.set(1.15, 0.9, 1);
+        garland.add(flower);
+      }
     }
     garland.position.y = 0.02;
     spine.add(garland);

@@ -1,8 +1,10 @@
-import * as THREE from './three.module.js?v=b31';
-import { createTextures } from './textures.js?v=b31';
-import { buildWorld, ROOF } from './world.js?v=b31';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b31';
-import { AudioEngine } from './audio.js?v=b31';
+import * as THREE from './three.module.js?v=b32';
+import { createTextures } from './textures.js?v=b32';
+import { buildWorld, ROOF } from './world.js?v=b32';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b32';
+import { AudioEngine } from './audio.js?v=b32';
+import { CourtyardLive } from './live.js?v=b32';
+import { CourtyardCast } from './remote.js?v=b32';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -21,11 +23,17 @@ const loadingEl = document.querySelector('#loading');
 const muteBtn = document.querySelector('#mute');
 const padEl = document.querySelector('#pad');
 const knobEl = document.querySelector('#knob');
+const liveRow = document.querySelector('#live-row');
+const liveCountEl = document.querySelector('#live-count');
+const liveNumEl = document.querySelector('#live-num');
+const greetBtn = document.querySelector('#hello');
 
 const QUERY = new URLSearchParams(location.search);
 const LOW_FX = QUERY.has('low');
 const NO_SHADOW = LOW_FX || QUERY.has('noshadow');
 const NO_REFLECT = LOW_FX || QUERY.has('noreflect');
+// ?live=off keeps a walk entirely local (and is how the offline path is checked)
+const LIVE_OFF = QUERY.get('live') === 'off';
 
 const renderer = new THREE.WebGLRenderer({
   canvas, antialias: !LOW_FX, powerPreference: 'high-performance', alpha: false,
@@ -88,7 +96,11 @@ function roundRectPath(g, x, y, w, h, r) {
 
 // A tag sprite: 0.62 m wide, 0.18 m tall in the world, so it reads as a small
 // badge over her head and never covers the courtyard behind her.
-function makeNameTag(name) {
+//
+// Two flavours: the warm gold rim of a visitor who is here now, and a cooler,
+// dimmer rim for the quiet pilgrims the courtyard keeps for company when
+// nobody else is walking it — so a real person is never mistaken for one.
+function makeNameTag(name, { dim = false, me = false } = {}) {
   const W = 320;
   const H = 88;
   const canvas = document.createElement('canvas');
@@ -98,21 +110,21 @@ function makeNameTag(name) {
   g.clearRect(0, 0, W, H);
   const pad = 7;
   roundRectPath(g, pad, pad, W - pad * 2, H - pad * 2, (H - pad * 2) / 2);
-  g.fillStyle = 'rgba(24, 17, 30, 0.52)';
+  g.fillStyle = dim ? 'rgba(20, 20, 30, 0.4)' : 'rgba(24, 17, 30, 0.52)';
   g.fill();
-  g.strokeStyle = 'rgba(255, 199, 133, 0.62)';
+  g.strokeStyle = dim ? 'rgba(186, 196, 216, 0.42)' : 'rgba(255, 199, 133, 0.62)';
   g.lineWidth = 3.5;
   g.stroke();
-  g.font = '500 38px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+  g.font = `${dim ? 400 : 500} 38px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(255, 238, 218, 0.96)';
-  g.fillText(name, W / 2, H / 2 + 2, W - pad * 2 - 18);
+  g.fillStyle = dim ? 'rgba(222, 228, 240, 0.72)' : 'rgba(255, 238, 218, 0.96)';
+  g.fillText(me ? `Me · ${name}` : name, W / 2, H / 2 + 2, W - pad * 2 - 18);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: tex, transparent: true, depthWrite: false, depthTest: true, opacity: 0.94,
+    map: tex, transparent: true, depthWrite: false, depthTest: true, opacity: dim ? 0.8 : 0.94,
   }));
   sprite.scale.set(0.60, 0.165, 1);
   sprite.center.set(0.5, 0);          // the capsule sits ON the anchor point
@@ -121,7 +133,7 @@ function makeNameTag(name) {
 }
 
 const myName = pickVisitorName();
-const myTag = makeNameTag(myName);
+const myTag = makeNameTag(myName, { me: true });
 scene.add(myTag);
 
 // attach a tag over any visitor-like object; returns the sprite so a presence
@@ -147,6 +159,62 @@ const PRAY = {
   armR: -0.7323, armZ: 0.2767, elbow: -1.1305, elbowZ: 0.75,
   shoulderIn: 0.035, shoulderFwd: 0.05, reach: 0.024,
 };
+
+/* --------------------------- sharing the courtyard ------------------------ */
+
+// Everyone else here is drawn by `remote.js` from the presence server; the two
+// quiet pilgrims live in it too, and step away the moment a real visitor walks
+// in. A phone draws fewer visitors than a desk does — the world is already
+// carrying 200 draw calls and the far side of a courtyard is a small place.
+const cast = new CourtyardCast(scene, T, {
+  makeTag: makeNameTag,
+  max: (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 6 : 8,
+});
+cast.addPilgrims(world);
+
+let live = null;
+let liveOnline = false;
+
+function setLiveBadge(count, on) {
+  if (!liveRow) return;
+  liveRow.classList.toggle('on', !!on);
+  if (liveNumEl && on) {
+    liveNumEl.textContent = count <= 1 ? '1 here' : `${count} together`;
+  }
+}
+
+function startSharing() {
+  if (LIVE_OFF || live) return;
+  live = new CourtyardLive({
+    name: myName,
+    onPeers: (peers) => cast.sync(peers),
+    onCount: (count) => setLiveBadge(count, liveOnline),
+    onGreet: ({ name }) => showCaption(`${name} greets you — Namaste 🙏`),
+    onStatus: (status) => {
+      liveOnline = status === 'online';
+      setLiveBadge(live ? live.count() : 1, liveOnline);
+      // without the server nobody else can be shown, and the pilgrims return
+      if (!liveOnline) cast.sync([]);
+    },
+  });
+  live.start();
+}
+
+// What the courtyard is doing right now, in the shape the presence server keeps:
+// place, heading, walking, sitting (and how), the tower climb, and any gesture
+// that began — stamped, so the far side can play it from its own first breath.
+function presencePose() {
+  return {
+    x: S.pos.x, y: S.pos.y, z: S.pos.z,
+    facing: S.yaw,
+    walking: !!(S.speed01 > 0.06 || S.vel.lengthSq() > 0.02 || S.journey),
+    sit: S.sitPose,
+    sitStyle: (S.sitStyle || S.lastSitStyle) === 'floor' ? 1 : 0,
+    climb: !!S.climb,
+    started: !!S.started,
+    act: S.act,
+  };
+}
 
 /* -------------------------------- the aura -------------------------------- */
 
@@ -2198,6 +2266,10 @@ function doNamaste() {
   if (S.journey) cancelJourney();
   if (S.act && S.act.id !== 'namaste') return;
   S.act = { id: 'namaste', t: 0, dur: 3.0, label: 'Small bow', fired: 0 };
+  // the bow travels: whoever else is here sees the palms and hears about it
+  if (live && live.greet()) {
+    setLiveBadge(live.count(), liveOnline);
+  }
 }
 
 function pulseRope(amount) {
@@ -2370,6 +2442,8 @@ muteBtn.addEventListener('click', () => {
 actBtn.addEventListener('click', pressAction);
 const namasteBtn = document.querySelector('#namaste');
 if (namasteBtn) namasteBtn.addEventListener('click', doNamaste);
+// the shared courtyard's greeting: the same small bow, sent to everyone here
+if (greetBtn) greetBtn.addEventListener('click', doNamaste);
 const sitBtn = document.querySelector('#sitany');
 if (sitBtn) sitBtn.addEventListener('click', () => sitHere());
 document.querySelector('#zoom-in').addEventListener('click', () => zoomBy(-0.9));
@@ -2451,6 +2525,9 @@ function tick(now) {
   updateAct(dt);
   applyPose(dt);
   updateAura(dt, t);
+  // whoever else is here, from the last presence update
+  cast.update(dt, camera, S.pos);
+  if (live) live.send(presencePose());
 
   world.update(dt, t, camera);
   if (!S.freeCam) updateCamera(dt);
@@ -2499,17 +2576,20 @@ function boot() {
   S.pos.y = world.heightAt(S.pos.x, S.pos.z, 0);
   updateCamera(0.016, true);
   visitor.root.position.set(S.pos.x, 0, S.pos.z);
+  startSharing();
   loadingEl.classList.add('gone');
   setTimeout(() => { loadingEl.style.display = 'none'; }, 600);
   requestAnimationFrame(tick);
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b31';
+window.__build = 'b32';
 window.__courtyard = {
-  build: 'b31', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b32', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
   makeNameTag, attachNameTag, myName, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
+  cast, presencePose, startSharing, setLiveBadge, liveOnline: () => liveOnline,
+  get live() { return live; },
 };
 
 // Render one frame and hand back the pixels. Headless Chromium on a software
@@ -2534,8 +2614,11 @@ window.__advance = (seconds, dt = 0.05, snap = true) => {
     applyPose(dt);
     updateAura(dt, t);
     world.update(dt, t, camera);
+    cast.update(dt, camera, S.pos);
   }
   if (!S.freeCam) updateCamera(dt, snap);
+  // a stepped body is a body the far side should see at its new place
+  if (live) live.send(presencePose());
   return { pos: [S.pos.x, S.pos.z], act: S.act ? S.act.id : null, journey: !!S.journey };
 };
 
@@ -2543,6 +2626,13 @@ window.__advance = (seconds, dt = 0.05, snap = true) => {
 window.__clearAt = (yaw, dist) => clearDistance(yaw, dist);// b29: camera-only stepping for sweeps — the body stays where it is put and only
 // the follow camera is advanced, so a hundred spots can be checked in one go.
 window.__camOnly = (dt = 1 / 60, snap = false) => updateCamera(dt, snap);
+// b32: step only the other visitors — their smoothing and poses — so a check can
+// watch a far avatar settle in a moment instead of waiting on a software GPU.
+window.__castStep = (seconds = 1, dt = 1 / 60) => {
+  const steps = Math.max(1, Math.round(seconds / dt));
+  for (let i = 0; i < steps; i += 1) cast.update(dt, camera, S.pos);
+  return cast.countVisible();
+};
 // b31: the stick, set from a test instead of from a finger — the sit/stand/walk
 // checks need the same walk the joystick drives, in four directions, without a
 // pointer round trip per step.

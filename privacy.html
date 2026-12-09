@@ -32,12 +32,14 @@
 
   <section id="en">
     <h1>Privacy Policy</h1>
-    <p class="sub">Lamp Courtyard · last updated 5 December 2026</p>
+    <p class="sub">Lamp Courtyard · last updated 9 December 2026</p>
 
     <div class="card">
-      <strong>In one line:</strong> Lamp Courtyard does not collect anything. There is no account,
-      no sign-in, no analytics, no advertising and no server that receives your data. Everything
-      the walk keeps stays on your device.
+      <strong>In one line:</strong> Lamp Courtyard has no account, no sign-in, no analytics and no
+      advertising, and nothing is kept about you. While you walk, one small thing travels to a
+      server and back: the place and posture of your visitor, so other people in the courtyard can
+      see you beside them. It is anonymous, holds no name, is deleted the moment you leave, and
+      never touches a profile, an account or a device identifier.
     </div>
 
     <h2>What the app stores</h2>
@@ -47,16 +49,38 @@
         name you type and it is not linked to you. It is kept only for the current session and is
         gone when the app is closed.</li>
       <li><strong>Sound on or off.</strong> The app remembers whether you muted the sound.</li>
+      <li><strong>The visitor's place while you walk.</strong> Details of this are below.</li>
     </ul>
-    <p>These are stored locally on the device only. They are never sent anywhere.</p>
+    <p>These are stored locally on the device only, except for the place described below, which is
+      shared with the other visitors in the courtyard while you are there.</p>
+
+    <h2>Walking with others</h2>
+    <p>The courtyard can be shared: several visitors may walk it at the same time and see one
+      another. To make that work, the app sends the following to a real-time database (Google
+      Firebase Realtime Database, matter hosted in Singapore) about seven times a second, and only
+      while the courtyard is open:</p>
+    <ul>
+      <li>a random visitor name from the fixed list (Diya, Asha, Aarav …) and a random appearance seed,</li>
+      <li>the visitor's position, heading, and whether the visitor is walking, sitting, climbing or
+        in the middle of a gesture (ringing the bell, lighting a lamp, bowing), along with a random
+        session identifier that exists only while the app is open.</li>
+    </ul>
+    <p>What is not sent: your name, email, phone number, Apple ID, device identifier, IP-derived
+      location, contacts, what you type (there is nothing to type), or any history of your visits.
+      Nothing is stored beyond the session: when you close the app or leave the page your entry is
+      removed immediately, and an entry left behind by a crash expires after about a minute.
+      Nothing is shared with advertisers or data brokers, and the database holds no accounts.</p>
+    <p>If the connection is unavailable, the courtyard simply becomes a private walk and nothing is
+      sent at all.</p>
 
     <h2>What the app does not do</h2>
     <ul>
       <li>No personal information is collected: no name, email address, phone number, contact list,
         photo, location, or device identifier.</li>
       <li>No analytics or crash-reporting SDK is included, and nothing is tracked across apps or websites.</li>
-      <li>The scene, its sounds and its textures are all inside the app. The app does not need a
-        network connection to work and does not upload anything.</li>
+      <li>The scene, its sounds and its textures are all inside the app, and the walk works with no
+        network connection at all. The only thing ever sent is the anonymous place and posture
+        described above, and only for the shared courtyard.</li>
       <li>There are no advertisements and no in-app purchases.</li>
       <li>Nothing is shared with third parties, because nothing leaves your device.</li>
     </ul>
@@ -77,12 +101,13 @@
 
   <section id="ko">
     <h1>개인정보 처리방침</h1>
-    <p class="sub">Lamp Courtyard · 최종 수정 2026년 12월 5일</p>
+    <p class="sub">Lamp Courtyard · 최종 수정 2026년 12월 9일</p>
 
     <div class="card">
-      <strong>한 줄 요약:</strong> Lamp Courtyard는 아무것도 수집하지 않습니다. 계정도 로그인도,
-      분석 도구도 광고도, 데이터를 받아 가는 서버도 없습니다. 산책이 기억하는 것은 모두
-      사용자의 기기 안에만 남습니다.
+      <strong>한 줄 요약:</strong> Lamp Courtyard에는 계정도 로그인도, 분석 도구도 광고도 없고
+      사용자에 대해 남기는 정보도 없습니다. 다만 산책하는 동안 한 가지만 서버를 오갑니다 —
+      다른 사람들이 마당에서 나란히 볼 수 있도록, 방문객의 위치와 자세입니다. 이름도 계정도
+      기기 식별자도 없는 익명 정보이고, 나가면 곧바로 지워집니다.
     </div>
 
     <h2>앱이 저장하는 것</h2>
@@ -91,16 +116,33 @@
         Aarav …)에서 이름 하나를 무작위로 골라 작은 방문객에게 붙입니다. 사용자가 입력한 이름이
         아니고, 사용자와 연결되지도 않습니다. 지금 세션 동안만 쓰이고 앱을 닫으면 사라집니다.</li>
       <li><strong>소리 켜짐/꺼짐.</strong> 음소거 여부를 기억합니다.</li>
+      <li><strong>산책하는 동안의 방문객 위치.</strong> 아래에 따로 적었습니다.</li>
     </ul>
-    <p>모두 기기 안에만 저장되며 어디로도 전송되지 않습니다.</p>
+    <p>모두 기기 안에만 저장되며, 아래의 위치 정보만 마당에 있는 동안 다른 방문객과 함께 보입니다.</p>
+
+    <h2>다른 사람과 함께 걷기</h2>
+    <p>마당은 여럿이 함께 걸을 수 있습니다. 그렇게 하기 위해 마당이 열려 있는 동안에만 초당
+      일곱 번 정도, 다음 내용을 실시간 데이터베이스(Google Firebase Realtime Database, 싱가포르
+      소재)로 보냅니다.</p>
+    <ul>
+      <li>정해진 목록(Diya, Asha, Aarav …)에서 무작위로 고른 방문객 이름과 무작위 외형 씨앗,</li>
+      <li>방문객의 위치·방향, 걷는지 앉았는지 탑에 오르는지 종·등불·인사 같은 동작 중인지,
+        그리고 앱이 열려 있는 동안만 존재하는 무작위 세션 식별자.</li>
+    </ul>
+    <p>보내지 않는 것: 이름·이메일·전화번호·Apple ID·기기 식별자·접속 위치·연락처, 입력 내용
+      (입력할 것이 없습니다), 방문 기록. 세션이 끝나면 남지 않습니다 — 앱을 닫거나 페이지를
+      떠나면 즉시 지워지고, 비정상 종료로 남은 항목은 1분쯤 뒤 만료됩니다. 광고·데이터 브로커와
+      공유하지 않으며 데이터베이스에는 계정이 없습니다.</p>
+    <p>연결이 안 되면 마당은 혼자 걷는 공간이 되고, 아무것도 보내지 않습니다.</p>
 
     <h2>앱이 하지 않는 것</h2>
     <ul>
       <li>이름·이메일·전화번호·연락처·사진·위치·기기 식별자 같은 개인정보를 수집하지 않습니다.</li>
       <li>분석·오류 수집 SDK가 들어 있지 않고, 앱·웹사이트를 넘나드는 추적을 하지 않습니다.</li>
-      <li>장면·소리·텍스처가 모두 앱 안에 들어 있어 네트워크 없이 동작하며, 무엇도 업로드하지 않습니다.</li>
+      <li>장면·소리·텍스처가 모두 앱 안에 들어 있어 네트워크 없이도 동작합니다. 보내는 것은 위에
+        적은 익명의 위치·자세뿐이고, 그것도 함께 걷는 마당을 위해서만입니다.</li>
       <li>광고와 인앱 결제가 없습니다.</li>
-      <li>기기를 떠나는 정보가 없으므로 제3자와 공유하는 정보도 없습니다.</li>
+      <li>광고주·데이터 브로커와 공유하는 정보가 없습니다.</li>
     </ul>
 
     <h2>아동</h2>

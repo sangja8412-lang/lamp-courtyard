@@ -92,17 +92,22 @@ The third-person camera keeps itself clear of the visitor's head AND keeps still
 | `visitor.js` | The chibi visitor: rig, walk cycle, reaching and sitting poses |
 | `textures.js` | Procedural canvas textures (stone, paving, marble, wood, grass, water, sprites) |
 | `audio.js` | Synthesised bell, eave bells, singing bowl, water, incense, footsteps, flame and evening air |
+| `live.js` | The shared courtyard: a visitor's anonymous place and posture in a free Firebase Realtime Database, and the greeting that travels between visitors |
+| `remote.js` | The other visitors: their avatars animated from that presence, and the two quiet pilgrims who keep the courtyard company when nobody else is in it |
+| `vendor/firebase/` | The Firebase JS SDK (app + database, ES modules), kept local so nothing is fetched from a CDN |
 | `three.module.js` | three.js r170 |
 
 ## Notes
 
 - The temple is an original design inspired by South Indian courtyard temples; it does
   not reproduce a specific monument or its deities.
-- No accounts, no storage: state lives for the session only.
+- No accounts and no storage: state lives for the session only. The one thing that leaves
+the page is the anonymous place and posture of your visitor while the courtyard is open
+(see `privacy.html`).
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b30`. Module imports carry `?v=b30` so browsers pick up a new version.
+- Build `b32`. Module imports carry `?v=b32` so browsers pick up a new version.
 
 ## The far view (b26)
 
@@ -357,3 +362,60 @@ east/west all keep the ladder, with the console clean. The b29 pool work is inta
 at the lookout, max |x| 0.93, |y| 0.49; lane gap 3.17 m, lookout gap 8.68 m) — and
 `tools/b28_verify.py` walks every leg of the meadow and climbs the tower to the
 summit unchanged.
+
+
+## The courtyard, shared (b32)
+
+Until b31 the only visitor in the courtyard was you. The empty benches and the unlit
+lamps asked for company, and a walk you take alone is a walk you cannot tell anyone
+about — so b32 lets several people walk the same courtyard at the same time.
+
+**How it is shared.** Presence lives in the same free Firebase Realtime Database that
+`작은 성당` (Little Chapel) already runs on the Spark plan, in a room of its own
+(`chapel/rooms/lamp-courtyard/u`). Its rules read the room openly and let each visitor
+write only their own node, with a name capped at 24 characters — Lamp Courtyard needed
+no rule change, no new project, and nothing to pay. A visitor is given a random name
+from the courtyard's own pool (Diya, Asha, Aarav …) when they arrive; the session
+identifier, the name and the look last as long as the tab does.
+
+**What travels.** About seven times a second while something is changing (and once
+every twenty seconds when it is not): `x`, `y`, `z`, heading, walking, sitting (and
+whether on a bench or the floor), the tower climb, and any gesture with the moment it
+began, so the far side can play it from its own first breath. The local walker keeps
+writing its own node; a write that lands while another is in flight is remembered and
+sent the moment that one lands, so a slow link never leaves an old posture behind. A
+closed tab is cleared by `onDisconnect()`, and an entry left behind by a crash is
+ignored after 75 seconds.
+
+**What is drawn.** Each visitor gets the same chibi rig as the local walker, built
+simple: no ear flower, no side locks, no pins, and one marigold band instead of
+twenty-two separate flowers — 42 meshes against the local walker's 73. Their walk
+cycle, heading, seat and gestures are smoothed from the last update (11/s position,
+10/s heading, 9/s posture), and a jump of more than 4.5 m is taken at once rather than
+slid through the walls. On a phone six visitors are drawn at most, on a desk eight;
+the nearest are kept. Their name tags are the same gold-rimmed capsules the local
+walker wears, over their heads.
+
+**The count and the bow.** The lamp at the top of the screen reads `1 here` or
+`N together` as soon as the room is reached, and a `🙏 Namaste` button beside it sends
+the small bow to everyone in the courtyard — the same bow the small button by the
+action button makes, only heard: the far side sees the palms come together and reads
+`<name> greets you`.
+
+**Nobody here.** The courtyard has no local crowd to fall back on, and an empty one at
+dusk reads as abandoned. Two quiet pilgrims fill it: a visitor meditating on a hall mat,
+and one standing at the pool who bows toward the water every so often. They wear a
+cooler, dimmer tag that says `Pilgrim`, they hold their places (no walking into walls),
+and they step away the moment a real visitor walks in, so a person is never mistaken
+for one of them. When the connection is unavailable or the room cannot be reached, the
+courtyard is simply a private walk again and the badge never appears (`?live=off` does
+the same on purpose).
+
+**Checked** (`tools/b32_live_two.py`, two browser processes, `shots/b32-*.jpg` and
+`shots/b32-live-two.json`): both sides see the other's avatar and the `2 together`
+count; A walking 5.2 m appears 5.2 m away on B's screen; A sitting on the floor arrives
+as a floor sit (`sit 1`, style floor); A's bow arrives as `namaste` with the palms rising
+and B's caption reading `A greets you — Namaste`; the reverse greeting arrives too; when
+A leaves, B's count falls to `1 here` and both pilgrims return. Six extra avatars cost
+about 170 draw calls (2045 against 1875 at one fixed camera), which is why the cap
+exists.

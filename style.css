@@ -114,6 +114,49 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
   transition: opacity 0.4s;
 }
 
+/* who is walking the courtyard with you — the count and one greeting */
+.live-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  margin-top: 9px;
+  opacity: 0;
+  transform: translateY(-5px);
+  transition: opacity 0.55s ease, transform 0.55s ease;
+}
+.live-row.on { opacity: 1; transform: none; pointer-events: auto; }
+.live-pill, .greet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 196, 129, 0.3);
+  background: rgba(22, 17, 33, 0.55);
+  backdrop-filter: blur(7px);
+  color: #f6e6ca;
+  font: 500 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.live-pill .dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #9fe0a6;
+  box-shadow: 0 0 7px rgba(159, 224, 166, 0.9);
+}
+.greet-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  background: rgba(240, 196, 129, 0.16);
+  border-color: rgba(240, 196, 129, 0.45);
+  padding: 0 13px 0 10px;
+  touch-action: manipulation;
+  transition: background 0.2s, transform 0.12s;
+}
+.greet-btn:active { transform: scale(0.95); background: rgba(240, 196, 129, 0.3); }
+
 .caption {
   margin-top: auto;
   align-self: center;
