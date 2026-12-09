@@ -117,9 +117,11 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
 /* who is walking the courtyard with you — the count and one greeting */
 .live-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   align-self: flex-start;
+  max-width: 100%;
   margin-top: 9px;
   opacity: 0;
   transform: translateY(-5px);
@@ -156,6 +158,17 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
   transition: background 0.2s, transform 0.12s;
 }
 .greet-btn:active { transform: scale(0.95); background: rgba(240, 196, 129, 0.3); }
+
+/* b35 — the pool's shared lamps: only shown while one is afloat */
+.lamp-pill { display: none; pointer-events: none; }
+.lamp-pill.on { display: inline-flex; }
+.lamp-pill .diya { width: 12px; height: 12px; fill: #ffc47a; opacity: 0.95; }
+
+/* b35 — hide the other visitors */
+.solo-btn { pointer-events: auto; cursor: pointer; padding: 0 11px 0 9px; touch-action: manipulation; }
+.solo-btn .eye { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; opacity: 0.9; }
+.solo-btn.on { background: rgba(240, 196, 129, 0.26); border-color: rgba(240, 196, 129, 0.55); }
+.solo-btn.on .eye { opacity: 0.45; }
 
 .caption {
   margin-top: auto;

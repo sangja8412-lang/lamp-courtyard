@@ -31,7 +31,7 @@ assets — every stone, flower, flame and bell tone is generated in the page.
 | Flower Garden | Bell pavilion with a bronze bell and rope, flower beds, stepping stones, an offering pedestal, a wish line strung under the banyan, a stone seat among the flowers |
 | Lotus Pool | Raised stone tank with real planar reflection, lily pads, lotus flowers, reeds, ripples, a basket of clay lamps, and a backless bench at both the north and the south shore |
 | Hill Terrace | Stair behind the hall, balustrade, lamp pillars, a carved stone seat, a terrace bench, and the whole sacred valley below: a glittering river, lamps along both banks, temple towers on the far shore and four ranges of peaks |
-| The Tower | The shikhara on the roof deck: seven tapering tiers, a carved shelf at the lip of each, a crown of three carved courses with a low parapet, and the kalasha on top |
+| The Sunset Tower | The old watchtower on the roof deck: seven stone tiers with a timber course at each floor and a post at each corner, a carved ledge at the lip of every tier, a lookout deck with a low parapet and timber rail posts, and a brass lantern burning at the top |
 | Meadow Walk | Out of the courtyard's south corners: a paved path round a field of shrubs and stone lamps, a brook crossed on stepping stones at two places, a pipal rest on a round stone floor, a small field shrine with an offering bowl, and a bench at the far edge |
 
 Either side walk runs around the hall to the stair at the back.
@@ -107,7 +107,7 @@ the page is the anonymous place and posture of your visitor while the courtyard 
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b34`. Module imports carry `?v=b34` so browsers pick up a new version.
+- Build `b35`. Module imports carry `?v=b35` so browsers pick up a new version.
 
 ## The far view (b26)
 
@@ -424,3 +424,84 @@ and B's caption reading `A greets you — Namaste`; the reverse greeting arrives
 A leaves, B's count falls to `1 here` and both pilgrims return. Six extra avatars cost
 about 170 draw calls (2045 against 1875 at one fixed camera), which is why the cap
 exists.
+
+
+## The quiet round, the shared lamps, and the old watchtower (b35)
+
+b35 is the package the four AIs settled on (Gemini, ChatGPT, Instinct and the
+courtyard's own notes, 2026-12-09): the things a Hindu visitor would look for in a
+temple courtyard, done with what the page already had — no new data, no rule change,
+no free text.
+
+**The quiet round.** Walk round the hall keeping the shrine on your right (up either
+side walk, across the back, home round the front) and a soft gold ring gathers under
+your feet, deepening as you come round and fading the moment you stop or turn back.
+Nothing is pressed, nothing is counted, no words are shown and the other way round is
+never scolded — it simply stays dark. The turn is measured from her own place round
+the hall's centre (`PARI` in `app.js`): the plinth and the compound walk bound the
+ring, an angular step larger than 0.35 m is no step at all (a ride, a tab waking up),
+and the accumulation is signed, so pacing back and forth gains nothing. The light is
+the meditation aura's own ring, scaled and lit from `S.pari.glow`.
+
+**Lamps afloat.** A lamp you set on the pool is written into your presence node
+(`l`, `lx`, `lz`, `lt` — fields the room's rules accept without any change) and drawn
+on every other visitor's water while you are still here, as the clay pot or the dona,
+the little leaf boat a lamp is set on at the river. The top of the screen counts them
+(`1 lamp afloat`, `N lamps afloat`) for as long as their visitors are connected; a
+closed tab takes its lamp with it.
+
+**Two bows.** The courtyard already sent a bow; now two visitors who bow to each other
+inside five seconds see `You and <name> exchanged Namaste 🙏` and a handful of petals
+over their heads. The five-second window and a six-second cooldown live in `live.js`
+(`checkExchanges`), so a pair cannot rattle the message back and forth. The bow button
+keeps its own five-second cooldown.
+
+**Names are numbers now.** The name travels as an index into the courtyard's pool (`i`)
+and `n` goes out empty: the room's rule still wants a string of at most 24 characters,
+so it gets one. The far side draws a name only when the index is one of the pool's (or,
+for a tab still open on a build before b35, when the name itself is exactly one of the
+pool's); anything else is drawn as `Visitor`. A modified client can put whatever it
+likes in `n` and nobody will ever see it — there is no free text in this app, and none
+is drawn (App Store 1.2).
+
+**A quieter wire.** Four writes a second at most while someone else is here, one every
+20 s when nothing is changing, and one every two to four seconds while you are alone
+(the visitor's own id picks the gap). Positions are quantised to a centimetre before
+the comparison. Measured on a lone tab (`tools/b35_traffic.py`): four writes in twelve
+seconds, gaps 3.7–4.1 s, with `aloneGap` 3519 ms.
+
+**Others.** A button beside the count hides every other visitor (their lamps stay on
+the water); the choice is remembered in `localStorage`. It is there for anyone who
+would rather walk the courtyard alone without turning the world off.
+
+**The conch, the threads and the watchtower.** `audio.js` gained a shankha — a breath
+that swells into a warm horn, the sound an aarti opens with — heard once when you first
+step into the lamp hall. The wish ribbons under the banyan are now pairs of red and
+yellow threads (kalava), thin strips instead of wide cloth. And the temple spire that
+stood on the roof is an old watchtower now: the steep shikhara taper is gentler, the
+carved corner spires and the gold kalasha are gone, each storey carries a timber course
+and a corner post, the deck is a step proud of the top storey with timber rail posts,
+and a brass lantern burns where the kalasha stood. The seven ledges, the climb and the
+view from the top are untouched; only the name (`Sunset Tower`, `Climb the watchtower`)
+and the silhouette changed, so nobody is asked to scramble up a sacred spire.
+
+**Aerial perspective.** Following `u/plus2link`'s note (and the user's approval of 12-07),
+each range now also loses a little of its own colour to the dusk haze in front of it and
+comes down in saturation with distance — the fifth range belongs to the sky instead of
+standing in front of it. The b30 ladder of value and warmth is unchanged.
+
+**The pool lane.** The basket of clay lamps stood where the west lane between the hall
+and the lotus pool narrows to 0.26 m — b25 had moved it into the walk trying to get it
+out of the walk. It now stands clear of the lane, in the open corner between the hall's
+east wall and the pool's north shore, so the way round to the hill terrace is walkable
+again.
+
+**Checked** (`tools/b35_pari6.py`, `tools/b35_live_two.py`, `tools/b35_exchange.py`,
+`tools/b35_traffic.py`, `shots/b35-*.jpg|png|json`): a lap of the hall tapped out
+waypoint by waypoint gathers 6.27 rad with the ring lit and no caption, and the same lap
+walked the other way stays at 0.00 with the stone dark; two visitors exchange a namaste
+and both read `You and <name> exchanged Namaste 🙏`; a lamp floated by one is counted as
+`1 lamp afloat` on the other and drawn on their water (`l 1, lx 9.3, lz 3.2` on the
+wire); a hand-written node (`n: "HACKED NAME TEXT", i: 999`) is drawn as `Visitor` by
+both; a lone tab writes four times in twelve seconds; `Others` takes the visible visitor
+count from 1 to 0 and back.

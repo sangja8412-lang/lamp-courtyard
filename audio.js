@@ -200,6 +200,72 @@ export class AudioEngine {
     }
   }
 
+  /** The conch (shankha): a breath that swells into a warm horn and lets go.
+   *  A temple morning and the aarti both open with it — a steady low note with
+   *  the air of the shell moving through it, not a melody.
+   */
+  shankha(level = 0.5) {
+    if (!this.ready) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime + 0.02;
+    const bus = ctx.createGain();
+    bus.gain.value = level;
+    const verb = ctx.createConvolver();
+    verb.buffer = this.impulse(3.6, 2.0);
+    bus.connect(this.master);
+    bus.connect(verb).connect(this.master);
+
+    // the body of the note: a soft triangle, its octave and its fifth, settling
+    // into pitch as the breath takes hold
+    const f0 = 207;
+    for (const [ratio, amp, det] of [[1, 0.17, 0], [2, 0.05, 3], [3, 0.02, -4]]) {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f0 * ratio * 0.94, now);
+      o.frequency.linearRampToValueAtTime(f0 * ratio, now + 0.34);
+      o.frequency.setValueAtTime(f0 * ratio, now + 1.55);
+      o.frequency.linearRampToValueAtTime(f0 * ratio * 0.985, now + 2.6);
+      o.detune.value = det;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1400;
+      lp.Q.value = 0.7;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.42);
+      g.gain.setValueAtTime(amp, now + 1.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 2.9);
+      o.connect(lp).connect(g).connect(bus);
+      o.start(now);
+      o.stop(now + 3.0);
+    }
+
+    // the air of the shell, and the waver of a held breath
+    const air = ctx.createBufferSource();
+    air.buffer = this.noiseBuffer(2.2, 'pink');
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(700, now);
+    bp.frequency.linearRampToValueAtTime(1060, now + 0.5);
+    bp.frequency.linearRampToValueAtTime(820, now + 2.2);
+    bp.Q.value = 1.6;
+    const ag = ctx.createGain();
+    ag.gain.setValueAtTime(0.0001, now);
+    ag.gain.linearRampToValueAtTime(0.055, now + 0.3);
+    ag.gain.setValueAtTime(0.055, now + 1.5);
+    ag.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+    air.connect(bp).connect(ag).connect(bus);
+    air.start(now);
+    air.stop(now + 2.5);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 4.2;
+    const lg = ctx.createGain();
+    lg.gain.value = 7;
+    lfo.connect(lg).connect(bp.detune);
+    lfo.start(now);
+    lfo.stop(now + 2.5);
+  }
+
   /** A small chime for offerings and lamp light. */
   chime(base = 660) {
     if (!this.ready) return;

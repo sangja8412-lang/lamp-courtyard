@@ -9,10 +9,18 @@
  *  its own room, so the two apps never read each other's visitors and
  *  nothing has to be created or paid for.
  *
- *  Only what is needed while a visitor is here is written — name, look,
- *  place, heading, whether they are walking, sitting, climbing or in the
- *  middle of a gesture, and a greeting stamp. A closed tab is cleared by
- *  onDisconnect(), and a stale entry is ignored after a minute.
+ *  Only what is needed while a visitor is here is written — which name of
+ *  the pool they are, their look, place, heading, whether they are walking,
+ *  sitting, climbing or in the middle of a gesture, the lamp they set on the
+ *  pool, and a greeting stamp. A closed tab is cleared by onDisconnect(),
+ *  and a stale entry is ignored after a minute.
+ *
+ *  The name goes out as a NUMBER, the index of a name in the pool below, and
+ *  never as a written string: the database's own rule still wants `n` to be
+ *  a string of at most 24 characters, so it is sent empty, and the far side
+ *  draws a name only if the index is one of the pool's. A modified client
+ *  can therefore put whatever it likes in `n` and nobody will ever see it
+ *  (App Store 1.2 — there is no free text in this app, and none is drawn).
  * ------------------------------------------------------------------ */
 
 const FIREBASE_CONFIG = {
@@ -26,10 +34,37 @@ const FIREBASE_CONFIG = {
 };
 
 // The chapel's security rules allow any visitor of `chapel/rooms/$room/u` to
-// read the room and to write only their own node (name ≤ 24 characters).
-// Lamp Courtyard is simply another room in that database.
+// read the room and to write only their own node (name ≤ 24 characters, the
+// coordinates numbers, deletion allowed). Lamp Courtyard is simply another room
+// in that database.
 export const ROOM = 'lamp-courtyard';
 export const STALE_MS = 75000;
+
+/* --------------------------------- names --------------------------------- */
+
+// The temple's own pool of quiet names. The index is what travels; a visitor
+// keeps one name for the life of the tab. Keep this list in step with nothing
+// else — it is the only place a name is written in this app.
+export const VISITOR_NAMES = [
+  'Diya', 'Asha', 'Aarav', 'Lotus', 'Kiran', 'Maya', 'Rohan', 'Tara',
+  'Nila', 'Arjun', 'Meera', 'Veda', 'Isha', 'Devi', 'Kavya', 'Neel',
+  'Anaya', 'Surya', 'Lila', 'Priya', 'Ravi', 'Sita', 'Usha', 'Yash',
+];
+
+export const FALLBACK_NAME = 'Visitor';
+
+/** The pool index for a name, or 0 for anything the pool does not hold. */
+export function nameIndex(name) {
+  const i = VISITOR_NAMES.indexOf(String(name || ''));
+  return i >= 0 ? i : 0;
+}
+
+/** A pool name for an index, or null when the number is not one of ours. */
+export function nameFromIndex(index) {
+  const i = Math.round(Number(index));
+  if (!Number.isFinite(i) || i < 0 || i >= VISITOR_NAMES.length) return null;
+  return VISITOR_NAMES[i];
+}
 
 /* -------------------------------- gestures -------------------------------- */
 
@@ -92,13 +127,24 @@ export function visitorId() {
 const clamp01 = (value) => Math.max(0, Math.min(1, Number(value) || 0));
 const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
 
+// The free plan's download allowance is shared with `작은 성당`, so a quiet
+// courtyard has to stay quiet: four messages a second at most while someone is
+// here, and one every two to four seconds while nobody is.
+const SEND_MIN_MS = 260;      // 4 Hz ceiling
+const SEND_IDLE_MS = 20000;   // nothing changed, someone here: a slow heartbeat
+const SEND_ALONE_MS = 2000;   // nobody here: 2 s …
+const SEND_ALONE_SPREAD = 2000; // … plus up to 2 s of the visitor's own offset
+const EXCHANGE_WINDOW_MS = 5000;
+
 export class CourtyardLive {
-  constructor({ name, onPeers, onGreet, onStatus, onCount } = {}) {
+  constructor({ name, nameIndex: index, onPeers, onGreet, onExchange, onStatus, onCount } = {}) {
     this.id = visitorId();
-    this.name = String(name || 'Visitor').slice(0, 24);
     this.seed = hashSeed(this.id) % 8;
+    this.index = Number.isInteger(index) ? index : nameIndex(name);
+    this.name = nameFromIndex(this.index) || FALLBACK_NAME;
     this.onPeers = onPeers || (() => {});
     this.onGreet = onGreet || (() => {});
+    this.onExchange = onExchange || (() => {});
     this.onStatus = onStatus || (() => {});
     this.onCount = onCount || (() => {});
     this.peers = [];
@@ -106,16 +152,20 @@ export class CourtyardLive {
     this.connected = false;
     this.sig = '';
     this.lastSend = 0;
+    this.aloneGap = SEND_ALONE_MS + (hashSeed(this.id) % SEND_ALONE_SPREAD);
     this.lastGreet = 0;
+    this.lastGreetStamp = 0;
+    this.lastExchange = 0;
     this.writing = false;
     this.seenGreet = new Map();
+    this.exchanged = new Map();
     this.actRef = null;
     this.actCode = 0;
     this.actStamp = 0;
     this.actSeq = 0;
     this.pose = {
       x: 0, y: 0, z: -13.35, facing: 0, walking: false, sit: 0, sitStyle: 0,
-      climb: 0, started: 0,
+      climb: 0, started: 0, lamp: null,
     };
   }
 
@@ -181,16 +231,26 @@ export class CourtyardLive {
       if (id === this.id || !entry || typeof entry !== 'object') continue;
       if (now - (Number(entry.t) || 0) > STALE_MS) {
         this.seenGreet.delete(id);
+        this.exchanged.delete(id);
         continue;
       }
-      const name = String(entry.n || 'Visitor').slice(0, 24);
+      // A name is drawn only from the pool: either the index every build from
+      // b35 sends, or — for a tab still open on an older build — the name
+      // itself, and only if it is one of the pool's own.
+      const name = nameFromIndex(entry.i)
+        || (VISITOR_NAMES.includes(String(entry.n || '')) ? String(entry.n) : null)
+        || FALLBACK_NAME;
       const greet = Number(entry.g) || 0;
       const known = this.seenGreet.get(id);
       if (known !== undefined && greet > known) this.onGreet({ id, name });
       this.seenGreet.set(id, greet);
+      const lamp = entry.l === 1 && Number.isFinite(Number(entry.lx)) && Number.isFinite(Number(entry.lz))
+        ? { x: Number(entry.lx), z: Number(entry.lz), t: Number(entry.lt) || 0 }
+        : null;
       peers.push({
         id,
         name,
+        index: Number(entry.i) || 0,
         seed: Number(entry.c) || 0,
         x: Number(entry.x) || 0,
         y: Number(entry.y) || 0,
@@ -202,6 +262,8 @@ export class CourtyardLive {
         climb: entry.cl === 1,
         act: Number(entry.a) || 0,
         actAt: Number(entry.at) || 0,
+        greet,
+        lamp,
         started: entry.b === 1,
         seenAt: now,
       });
@@ -209,9 +271,13 @@ export class CourtyardLive {
     for (const id of [...this.seenGreet.keys()]) {
       if (!(id in value)) this.seenGreet.delete(id);
     }
+    for (const id of [...this.exchanged.keys()]) {
+      if (!(id in value)) this.exchanged.delete(id);
+    }
     this.peers = peers;
     this.onPeers(peers);
     this.onCount(peers.filter((p) => p.started).length + 1);
+    this.checkExchanges();
   }
 
   /** Called every frame; only a handful of writes a second reach the network. */
@@ -235,11 +301,14 @@ export class CourtyardLive {
       Math.round(p.x * 20), Math.round(p.y * 20), Math.round(p.z * 20), Math.round((p.facing || 0) * 12),
       Math.round(sit * 8), p.sitStyle ? 1 : 0, p.walking ? 1 : 0, p.climb ? 1 : 0,
       p.started ? 1 : 0, this.actCode, this.actSeq,
+      p.lamp ? 1 : 0, p.lamp ? Math.round(p.lamp.x * 10) : 0, p.lamp ? Math.round(p.lamp.z * 10) : 0,
     ].join('|');
     const now = performance.now();
     const changed = sig !== this.sig;
-    if (!changed && now - this.lastSend < 20000) return;
-    if (changed && now - this.lastSend < 130) return;
+    const gap = this.peers.length
+      ? (changed ? SEND_MIN_MS : SEND_IDLE_MS)
+      : this.aloneGap;
+    if (now - this.lastSend < gap) return;
     this.sig = sig;
     this.lastSend = now;
     this.flush();
@@ -255,9 +324,13 @@ export class CourtyardLive {
       return;
     }
     const p = this.pose;
+    const lamp = p.lamp;
     this.writing = true;
     this.dbMod.set(this.dbMod.ref(this.db, `${this.path()}/${this.id}`), {
-      n: this.name,
+      // the name is an index into the pool; `n` stays an empty string because
+      // the database's rule asks for a string of at most 24 characters
+      n: '',
+      i: this.index,
       c: this.seed,
       x: round2(p.x),
       y: round2(p.y),
@@ -271,6 +344,10 @@ export class CourtyardLive {
       at: Math.round(this.actStamp),
       b: p.started ? 1 : 0,
       g: this.lastGreetStamp || 0,
+      l: lamp ? 1 : 0,
+      lx: lamp ? round2(lamp.x) : 0,
+      lz: lamp ? round2(lamp.z) : 0,
+      lt: lamp ? Math.round(Number(lamp.t) || 0) : 0,
       t: Date.now(),
     }).catch(() => {}).then(() => {
       this.writing = false;
@@ -289,7 +366,27 @@ export class CourtyardLive {
     this.lastGreet = now;
     this.lastGreetStamp = Date.now();
     this.dbMod.update(this.dbMod.ref(this.db, `${this.path()}/${this.id}`), { g: this.lastGreetStamp }).catch(() => {});
+    // the other visitor may already have greeted: if they did within the last
+    // five seconds, the two of us have just exchanged a namaste
+    this.checkExchanges();
     return true;
+  }
+
+  /** Two visitors who bow to each other inside five seconds have met. */
+  checkExchanges() {
+    if (!this.lastGreetStamp || !this.peers.length) return;
+    const now = Date.now();
+    if (now - this.lastGreetStamp > EXCHANGE_WINDOW_MS) return;
+    if (this.lastExchange && now - this.lastExchange < 6000) return;
+    for (const peer of this.peers) {
+      if (!peer.greet) continue;
+      if (Math.abs(peer.greet - this.lastGreetStamp) > EXCHANGE_WINDOW_MS) continue;
+      if ((this.exchanged.get(peer.id) || 0) >= peer.greet) continue;
+      this.exchanged.set(peer.id, peer.greet);
+      this.lastExchange = now;
+      this.onExchange({ id: peer.id, name: peer.name });
+      return;
+    }
   }
 
   count() {

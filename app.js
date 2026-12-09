@@ -1,10 +1,10 @@
-import * as THREE from './three.module.js?v=b34';
-import { createTextures } from './textures.js?v=b34';
-import { buildWorld, ROOF } from './world.js?v=b34';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b34';
-import { AudioEngine } from './audio.js?v=b34';
-import { CourtyardLive } from './live.js?v=b34';
-import { CourtyardCast } from './remote.js?v=b34';
+import * as THREE from './three.module.js?v=b35';
+import { createTextures } from './textures.js?v=b35';
+import { buildWorld, ROOF } from './world.js?v=b35';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b35';
+import { AudioEngine } from './audio.js?v=b35';
+import { CourtyardLive, VISITOR_NAMES, nameFromIndex } from './live.js?v=b35';
+import { CourtyardCast } from './remote.js?v=b35';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -27,6 +27,9 @@ const liveRow = document.querySelector('#live-row');
 const liveCountEl = document.querySelector('#live-count');
 const liveNumEl = document.querySelector('#live-num');
 const greetBtn = document.querySelector('#hello');
+const lampsEl = document.querySelector('#lamps');
+const lampNumEl = document.querySelector('#lamp-num');
+const soloBtn = document.querySelector('#solo');
 
 const QUERY = new URLSearchParams(location.search);
 const LOW_FX = QUERY.has('low');
@@ -68,20 +71,24 @@ scene.add(visitor.root);
 // keeps it for the whole session (sessionStorage), so a reload does not rename
 // her mid-walk. Any other visitor (live presence) can be given one with
 // `attachNameTag(object3d, name)` — the same tag, the same look.
-const VISITOR_NAMES = [
-  'Diya', 'Asha', 'Aarav', 'Lotus', 'Kiran', 'Maya', 'Rohan', 'Tara',
-  'Nila', 'Arjun', 'Meera', 'Veda', 'Isha', 'Devi', 'Kavya', 'Neel',
-  'Anaya', 'Surya', 'Lila', 'Priya', 'Ravi', 'Sita', 'Usha', 'Yash',
-];
+// b35: the pool itself lives in `live.js`, because the name now travels as its
+// index in that pool and the two files must agree on the order. Only the name
+// this tab picked is kept here (an index in sessionStorage), so a reload does
+// not rename her mid-walk.
+const NAME_KEY = 'lamp-courtyard-name-ix';
 
 function pickVisitorName() {
   try {
-    const saved = sessionStorage.getItem('lamp-courtyard-name');
-    if (saved) return saved;
+    const saved = sessionStorage.getItem(NAME_KEY);
+    const index = saved === null ? NaN : Number(saved);
+    if (Number.isInteger(index) && index >= 0 && index < VISITOR_NAMES.length) return index;
+    // a tab from before b35 kept the name itself
+    const legacy = VISITOR_NAMES.indexOf(sessionStorage.getItem('lamp-courtyard-name') || '');
+    if (legacy >= 0) { sessionStorage.setItem(NAME_KEY, String(legacy)); return legacy; }
   } catch { /* private mode */ }
-  const name = VISITOR_NAMES[Math.floor(Math.random() * VISITOR_NAMES.length)];
-  try { sessionStorage.setItem('lamp-courtyard-name', name); } catch { /* private mode */ }
-  return name;
+  const index = Math.floor(Math.random() * VISITOR_NAMES.length);
+  try { sessionStorage.setItem(NAME_KEY, String(index)); } catch { /* private mode */ }
+  return index;
 }
 
 function roundRectPath(g, x, y, w, h, r) {
@@ -132,7 +139,8 @@ function makeNameTag(name, { dim = false, me = false } = {}) {
   return sprite;
 }
 
-const myName = pickVisitorName();
+const myNameIndex = pickVisitorName();
+const myName = nameFromIndex(myNameIndex) || 'Visitor';
 const myTag = makeNameTag(myName, { me: true });
 scene.add(myTag);
 
@@ -174,6 +182,35 @@ cast.addPilgrims(world);
 
 let live = null;
 let liveOnline = false;
+// The pond's shared lamps: everyone here may set one, and the courtyard counts
+// them while their visitor is still connected (`N lamps afloat`).
+let peerLamps = new Set();
+let lastPeers = [];
+
+// Anyone may ask to be left alone: their own bow and lamp still travel, but no
+// other visitor is drawn in the courtyard until they ask for company again.
+const SOLO_KEY = 'lamp-courtyard-solo';
+let hideOthers = (() => {
+  try { return localStorage.getItem(SOLO_KEY) === '1'; } catch (error) { return false; }
+})();
+
+function setHideOthers(on) {
+  hideOthers = !!on;
+  S.hideOthers = hideOthers;
+  try { localStorage.setItem(SOLO_KEY, on ? '1' : '0'); } catch (error) { /* private mode */ }
+  if (soloBtn) {
+    soloBtn.classList.toggle('on', !!on);
+    soloBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    soloBtn.title = on ? 'Show everyone else in the courtyard' : 'Hide everyone else in the courtyard';
+  }
+  cast.sync(on ? [] : lastPeers);
+}
+
+if (soloBtn) {
+  soloBtn.classList.toggle('on', hideOthers);
+  soloBtn.setAttribute('aria-pressed', hideOthers ? 'true' : 'false');
+  soloBtn.addEventListener('click', () => setHideOthers(!hideOthers));
+}
 
 function setLiveBadge(count, on) {
   if (!liveRow) return;
@@ -183,26 +220,60 @@ function setLiveBadge(count, on) {
   }
 }
 
+// One lamp per visitor: mine is drawn where I set it, and every other visitor's
+// lamp is drawn in the water where they set theirs, for as long as they are
+// here. The count at the top of the screen is those lamps together.
+function syncPondLamps(peers) {
+  lastPeers = peers;
+  const here = new Set();
+  for (const peer of peers) {
+    if (!peer.lamp) continue;
+    here.add(peer.id);
+    world.setPeerDiya(peer.id, peer.lamp.x, peer.lamp.z);
+  }
+  for (const id of [...peerLamps]) {
+    if (!here.has(id)) world.clearPeerDiya(id);
+  }
+  peerLamps = here;
+  const total = here.size + (S.lampAfloat ? 1 : 0);
+  setLampBadge(total);
+}
+
+function setLampBadge(total) {
+  if (!lampsEl) return;
+  lampsEl.classList.toggle('on', !!liveOnline && total > 0);
+  if (lampNumEl) lampNumEl.textContent = total === 1 ? '1 lamp afloat' : `${total} lamps afloat`;
+}
+
 function startSharing() {
   if (LIVE_OFF || live) return;
   live = new CourtyardLive({
-    name: myName,
-    onPeers: (peers) => cast.sync(peers),
+    nameIndex: myNameIndex,
+    onPeers: (peers) => {
+      lastPeers = peers;
+      cast.sync(hideOthers ? [] : peers);
+      syncPondLamps(peers);
+    },
     onCount: (count) => setLiveBadge(count, liveOnline),
     onGreet: ({ name }) => showCaption(`${name} greets you — Namaste 🙏`),
+    onExchange: ({ name }) => exchangeNamaste(name),
     onStatus: (status) => {
       liveOnline = status === 'online';
       setLiveBadge(live ? live.count() : 1, liveOnline);
       // without the server nobody else can be shown, and the pilgrims return
-      if (!liveOnline) cast.sync([]);
+      if (!liveOnline) {
+        cast.sync([]);
+        syncPondLamps([]);
+      }
     },
   });
   live.start();
 }
 
 // What the courtyard is doing right now, in the shape the presence server keeps:
-// place, heading, walking, sitting (and how), the tower climb, and any gesture
-// that began — stamped, so the far side can play it from its own first breath.
+// place, heading, walking, sitting (and how), the tower climb, any gesture that
+// began — stamped, so the far side can play it from its own first breath — and
+// the lamp I set on the pool, if I have one afloat.
 function presencePose() {
   return {
     x: S.pos.x, y: S.pos.y, z: S.pos.z,
@@ -213,6 +284,7 @@ function presencePose() {
     climb: !!S.climb,
     started: !!S.started,
     act: S.act,
+    lamp: S.lampAfloat,
   };
 }
 
@@ -266,12 +338,15 @@ function updateAura(dt, t) {
     const bloom = Math.max(0, Math.min(1, (tt - 0.9) / 0.55)) * (tt > 2.1 ? Math.max(0, 1 - (tt - 2.1) / 0.8) : 1);
     want = Math.max(want, 0.18 + 0.55 * bloom);
   }
+  // the lamp-lit ring that follows her round the hall, and how far she has come
+  const pari = S.pari ? S.pari.glow : 0;
+  if (pari > 0.01) want = Math.max(want, pari);
   auraLevel += (want - auraLevel) * Math.min(1, dt * 3.2);
   aura.visible = auraLevel > 0.02;
   if (!aura.visible) return;
   aura.position.set(S.pos.x, world.heightAt(S.pos.x, S.pos.z, S.pos.y) + 0.015, S.pos.z);
   const ring = auraParts.ring;
-  ring.scale.setScalar(1 + 0.06 * Math.sin(t * 1.6));
+  ring.scale.setScalar(1 + 0.06 * Math.sin(t * 1.6) + pari * 0.5);
   ring.rotation.z = t * 0.22;
   ring.material.opacity = 0.34 * auraLevel * (0.75 + 0.25 * Math.sin(t * 1.9));
   auraParts.halo.material.opacity = 0.14 * auraLevel;
@@ -284,6 +359,70 @@ function updateAura(dt, t) {
     m.sprite.material.opacity = 0.6 * auraLevel * Math.sin(p * Math.PI);
     m.sprite.scale.setScalar(0.055 + 0.05 * Math.sin(p * Math.PI));
   });
+}
+
+/* ------------------------------- parikrama -------------------------------- */
+
+// Walking round the hall the way a temple is walked: keep the shrine on your
+// right and go clockwise. Nothing is pressed, nothing is counted and nothing is
+// announced — while she keeps turning that way, a quiet gold ring glows at her
+// feet and deepens the further round she gets; stop or turn back and it fades.
+// The other way round is the way a funeral is walked, so it is simply not lit:
+// no warning, no scolding, and pacing back and forth gains nothing (the turn is
+// signed, so the glow only grows on the clockwise way).
+const PARI = {
+  cx: 0,
+  cz: 5.0,                  // the hall's own centre
+  innerX: 6.3,              // the hall's own walls (6.0) and a body's width
+  front: 0.2,               // its front wall …
+  back: 10.4,               // … and its rear wall: the plinth itself is walkable
+  outerX: 10.4,             // the compound walk
+  outerZ: 13.3,             // the kerb of the hill terrace
+  south: -16.6,             // the whole forecourt is part of the ring
+  full: Math.PI * 2,
+  maxStep: 0.35,            // a move this large is no step (a ride, a tab waking up)
+  decay: 0.5,               // per second, once she has left the ring
+};
+
+function inParikramaRing(x, z) {
+  if (S.pos.y > 1.6 || S.climb) return false;
+  if (Math.abs(x) > PARI.outerX || z > PARI.outerZ || z < PARI.south) return false;
+  // the plinth (walls, altar, mats, steps) is not the corridor round it
+  if (Math.abs(x) < PARI.innerX && z > PARI.front && z < PARI.back) return false;
+  return true;
+}
+
+function updateParikrama(dt) {
+  const p = S.pari;
+  const x = S.pos.x;
+  const z = S.pos.z;
+  const inside = inParikramaRing(x, z);
+  const theta = Math.atan2(z - PARI.cz, x);
+  const step = Math.hypot(x - p.x, z - p.z);
+  if (!inside) {
+    p.theta = null;
+    p.x = x; p.z = z;
+    p.prog = Math.max(0, p.prog - PARI.decay * dt);
+  } else if (p.theta === null || step > PARI.maxStep) {
+    p.theta = theta; p.x = x; p.z = z;
+  } else {
+    p.x = x; p.z = z;
+    if (step >= 0.002) {
+      const turn = -angleDelta(p.theta, theta);   // clockwise round the hall is positive
+      p.theta = theta;
+      // a full turn of the quiet ring is where the light is brightest; going on
+      // past it simply starts the next round
+      p.prog = Math.max(0, p.prog + turn);
+      if (p.prog > PARI.full) p.prog = PARI.full;
+    }
+  }
+  // the light at her feet follows the walk: nothing while she is not walking
+  // the way round, a low ring when she begins, deepening as she comes round
+  const want = inside && p.prog > 0.25
+    ? 0.22 + 0.55 * Math.min(1, p.prog / PARI.full)
+    : 0;
+  p.glow += (want - p.glow) * Math.min(1, dt * 1.8);
+  if (p.glow < 0.002) p.glow = 0;
 }
 
 const S = {
@@ -327,6 +466,12 @@ const S = {
   incenseOn: new Set(),
   offered: new Map(),
   ribbons: new Map(),
+  // b35: the lamp this visitor set on the pool (shared while they are here), and
+  // the parikrama round being walked round the hall
+  lampAfloat: null,
+  pari: { prog: 0, theta: null, glow: 0, x: 0, z: 0 },
+  hideOthers,
+  shankhaHeard: false,
   started: false,
   captionUntil: 0,
 };
@@ -1433,9 +1578,21 @@ function applyPose(dt) {
 
 /* ---------------------------------- world -------------------------------- */
 
+/* --------------------------------- zones --------------------------------- */
+
+// Crossing into a place is worth a sound of its own now and then. The first
+// step into the lamp hall is answered by a conch from the doorway — the sound
+// an aarti opens with — and only once a visit, so it stays an arrival.
+function onZoneEnter(name) {
+  if (name === 'Lamp Hall' && !S.shankhaHeard) {
+    S.shankhaHeard = true;
+    audio.shankha(0.5);
+  }
+}
+
 function zoneName() {
   const x = S.pos.x, z = S.pos.z;
-  if (S.pos.y > 8.2) return 'Tower Summit';
+  if (S.pos.y > 8.2) return 'Sunset Tower';
   if (S.pos.y > 3.4 && S.pos.z > 0.2 && Math.abs(S.pos.x) < 6.85) return 'Roof Terrace';
   if (z < -17.8) {
     const F = world.field;
@@ -1665,7 +1822,7 @@ function startClimb(dir) {
     setCamDist(5.0);
     S.camPitch = Math.max(S.camPitch, 0.12);
     if (dir > 0) {
-      showCaption('Seven shelves of carved stone. Hand over hand, then the crown.');
+      showCaption('Seven ledges of stone and timber. Hand over hand, to the top of the old watchtower.');
       audio.rustle(0.5);
     }
   }
@@ -1682,7 +1839,7 @@ function pauseClimb() {
   c.t = 0;
   if (c.index > 0 && c.index < CLIMB_TOP) {
     const n = Math.min(LEDGE_WORDS.length, c.index);
-    showCaption(`Holding ${LEDGE_WORDS[n - 1]} shelf — the courtyard lies small below.`);
+    showCaption(`Holding ${LEDGE_WORDS[n - 1]} ledge — the courtyard lies small below.`);
     audio.rustle(0.2);
   }
 }
@@ -1704,7 +1861,7 @@ function endClimb() {
     audio.chime(523);
     setTimeout(() => { if (S.started) { audio.bowl(196, 0.75); } }, 620);
     setTimeout(() => { if (S.started) { audio.chime(784); } }, 1500);
-    showCaption('The crown of the tower. The whole valley is yours — the river, the lamps on both banks, the last of the sun.');
+    showCaption('The top of the watchtower. The whole valley is yours — the river, the lamps on both banks, the last of the sun.');
   } else {
     S.pos.set(CLIMB.base.x, CLIMB.base.y, CLIMB.base.z);
     S.yaw = Math.PI;
@@ -1790,7 +1947,7 @@ function actionLabel(st) {
     case 'diya': return 'Float a clay lamp';
     case 'sit': return st.label || 'Sit down';
     case 'terrace': return 'Pause at the terrace';
-    case 'climb': return S.climb ? 'Keep climbing' : 'Climb the tower';
+    case 'climb': return S.climb ? 'Keep climbing' : 'Climb the watchtower';
     case 'climbDown': return 'Climb down';
     case 'pause': return st.label || 'Rest here';
     case 'ribbon': return (S.ribbons.get(st.line) || 0) >= 12 ? 'Read the ribbons' : 'Tie a wish ribbon';
@@ -2025,7 +2182,7 @@ function sitCaption(spot) {
     hillseat: 'The ridges go violet one after another. You watch them from the stone seat.',
     roof: 'High on the roof, the garden and the pool lie small below. The lamps come on in the courtyard.',
     pipal: 'Under the pipal, the field goes still. The brook runs past below, and the temple keeps its lights on.',
-    summit: 'Alone with the sky on the crown of the tower. The river turns over the sunset, and every lamp on both banks is lit.',
+    summit: 'Alone with the sky at the top of the watchtower. The river turns over the sunset, and every lamp on both banks is lit.',
     floor: 'You settle down where you stand. The evening gathers around you.',
   };
   return lines[spot] || 'You sit and rest a while.';
@@ -2116,6 +2273,8 @@ function sitHere() {
 }
 
 function updateAct(dt) {
+  // the walk round the hall is counted whether or not anything is being done
+  updateParikrama(dt);
   const act = S.act;
   if (!act) return;
   act.t += dt;
@@ -2217,6 +2376,10 @@ function updateAct(dt) {
     at(1.15, () => {
       const p = (st && st.float) || { x: 9.58, z: 4.62 };
       world.floatDiya(p.x, p.z);
+      // b35: the lamp is mine and it stays afloat while I am here — everyone
+      // else sees it on their own pool, and the courtyard counts them all
+      S.lampAfloat = { x: p.x, z: p.z, t: Date.now() };
+      syncPondLamps(lastPeers);
       audio.floatLamp();
       showCaption('A clay lamp drifts out across the pool.');
     });
@@ -2270,6 +2433,66 @@ function doNamaste() {
   if (live && live.greet()) {
     setLiveBadge(live.count(), liveOnline);
   }
+}
+
+// Two visitors who bow to each other inside five seconds have met. The courtyard
+// says so once, quietly, and drops a handful of petals over them; the presence
+// client keeps the five-second window and a short cooldown, so a pair cannot
+// rattle the message back and forth.
+function exchangeNamaste(name) {
+  showCaption(`You and ${name} exchanged Namaste 🙏`);
+  petalBurst();
+  audio.tinkle(0.75);
+}
+
+// A few petals let go above the two of them and settle on the paving.
+function petalBurst() {
+  const petals = new THREE.Group();
+  const colors = [0xf0a0b4, 0xf6c469, 0xffd9a8, 0xe8899a, 0xf3b8c8];
+  for (let i = 0; i < 16; i += 1) {
+    const petal = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.055, 0.075),
+      new THREE.MeshBasicMaterial({
+        color: colors[i % colors.length], transparent: true, opacity: 0.9,
+        side: THREE.DoubleSide, depthWrite: false,
+      }),
+    );
+    const a = (i / 16) * Math.PI * 2 + Math.random() * 0.4;
+    const r = 0.25 + Math.random() * 0.62;
+    petal.position.set(Math.cos(a) * r, 1.65 + Math.random() * 0.65, Math.sin(a) * r);
+    petal.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    petal.userData = {
+      fall: 0.24 + Math.random() * 0.22,
+      spin: (Math.random() - 0.5) * 3,
+      phase: Math.random() * 6.28,
+    };
+    petals.add(petal);
+  }
+  petals.position.set(S.pos.x, world.heightAt(S.pos.x, S.pos.z, S.pos.y), S.pos.z);
+  scene.add(petals);
+  let age = 0;
+  const step = (dt, t) => {
+    age += dt;
+    petals.children.forEach((m) => {
+      const u = m.userData;
+      m.position.y -= u.fall * dt;
+      m.position.x += Math.sin(t * 1.7 + u.phase) * 0.12 * dt;
+      m.position.z += Math.cos(t * 1.3 + u.phase) * 0.12 * dt;
+      m.rotation.x += u.spin * dt;
+      m.rotation.y += u.spin * 0.7 * dt;
+      m.material.opacity = 0.9 * Math.max(0, 1 - age / 2.8);
+    });
+    if (age > 2.8) {
+      scene.remove(petals);
+      petals.traverse((n) => {
+        if (n.geometry) n.geometry.dispose();
+        if (n.material) n.material.dispose();
+      });
+      const i = world.updates.indexOf(step);
+      if (i >= 0) world.updates.splice(i, 1);
+    }
+  };
+  world.updates.push(step);
 }
 
 function pulseRope(amount) {
@@ -2537,6 +2760,7 @@ function tick(now) {
     if (placeEl.dataset.zone !== name) {
       placeEl.dataset.zone = name;
       placeEl.textContent = name;
+      onZoneEnter(name);
     }
   }
   refreshAction();
@@ -2583,12 +2807,13 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b34';
+window.__build = 'b35';
 window.__courtyard = {
-  build: 'b34', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b35', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
-  makeNameTag, attachNameTag, myName, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
+  makeNameTag, attachNameTag, myName, myNameIndex, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
   cast, presencePose, startSharing, setLiveBadge, liveOnline: () => liveOnline,
+  updateParikrama, exchangeNamaste, petalBurst, syncPondLamps, setLampBadge, startJourney, setHideOthers,
   get live() { return live; },
 };
 

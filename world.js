@@ -526,7 +526,7 @@ export function buildWorld(scene, T, renderer) {
   // and warmer, until the fifth range is nearly the colour of the sunset it
   // stands in. The temple's warm roof is left as the darkest, crispest shape in
   // the frame.
-  function sacredRidge({ radius, height, seed, peaks = 9, foot, body, crest, warm = 0.55, snow = 0, facet = 0 }) {
+  function sacredRidge({ radius, height, seed, peaks = 9, foot, body, crest, warm = 0.55, snow = 0, facet = 0, aerial = 0 }) {
     let s = seed >>> 0;
     const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     const segs = 420;
@@ -575,6 +575,22 @@ export function buildWorld(scene, T, renderer) {
     const cFoot = new THREE.Color(foot);
     const cBody = new THREE.Color(body);
     const cCrest = new THREE.Color(crest);
+    // b35 — aerial perspective, the other half of what u/plus2link described:
+    // a range is not only darker near and paler far, it also loses its own colour
+    // to the air in front of it. Each range is pushed a little way toward the
+    // dusk haze it stands in and its saturation is brought down, so the fifth
+    // range belongs to the sky instead of standing in front of it. The ladder of
+    // value stays exactly as b30 laid it out.
+    if (aerial > 0) {
+      const haze = new THREE.Color(0xa17f8c);
+      const air = new THREE.Color();
+      for (const c of [cFoot, cBody, cCrest]) {
+        air.setRGB(c.r, c.g, c.b);
+        const luma = air.r * 0.3 + air.g * 0.59 + air.b * 0.11;
+        c.lerp(air.setRGB(luma, luma, luma), aerial * 0.45);
+        c.lerp(haze, aerial * 0.5);
+      }
+    }
     const cWarm = new THREE.Color(0xc08068);
     const cSnow = new THREE.Color(0xd9b8b0);
     const top = new THREE.Color();
@@ -654,23 +670,23 @@ export function buildWorld(scene, T, renderer) {
   // 20 m reads as a stripe, while 45 m of rock against this vestibule of sky
   // reads as a mountain.
   scene.add(sacredRidge({
-    radius: 96, height: 19, seed: 31, peaks: 12, warm: 0.30, facet: 0.18,
+    radius: 96, height: 19, seed: 31, peaks: 12, warm: 0.30, facet: 0.18, aerial: 0.05,
     foot: 0x1e1929, body: 0x332a45, crest: 0x4d3f5f,
   }));
   scene.add(sacredRidge({
-    radius: 130, height: 32, seed: 23, peaks: 13, warm: 0.40, facet: 0.12,
+    radius: 130, height: 32, seed: 23, peaks: 13, warm: 0.40, facet: 0.12, aerial: 0.12,
     foot: 0x272034, body: 0x3f3452, crest: 0x5d4c70,
   }));
   scene.add(sacredRidge({
-    radius: 178, height: 48, seed: 17, peaks: 14, warm: 0.48, snow: 0.12, facet: 0.07,
+    radius: 178, height: 48, seed: 17, peaks: 14, warm: 0.48, snow: 0.12, facet: 0.07, aerial: 0.21,
     foot: 0x322745, body: 0x4d3f62, crest: 0x705e7f,
   }));
   scene.add(sacredRidge({
-    radius: 236, height: 64, seed: 9, peaks: 15, warm: 0.56, snow: 0.22, facet: 0.04,
+    radius: 236, height: 64, seed: 9, peaks: 15, warm: 0.56, snow: 0.22, facet: 0.04, aerial: 0.31,
     foot: 0x3f3053, body: 0x5c4a72, crest: 0x846f8c,
   }));
   scene.add(sacredRidge({
-    radius: 306, height: 82, seed: 2, peaks: 16, warm: 0.62, snow: 0.30, facet: 0.02,
+    radius: 306, height: 82, seed: 2, peaks: 16, warm: 0.62, snow: 0.30, facet: 0.02, aerial: 0.42,
     foot: 0x4e3b64, body: 0x6f5c80, crest: 0x9e8496,
   }));
 
@@ -2115,12 +2131,17 @@ export function buildWorld(scene, T, renderer) {
       }
     }
 
-    // shikhara over the sanctum: a tall, tapering tower with ribs and corner spires
+    // The watchtower on the roof: a square stone tower with timber courses, built
+    // to see the valley from, not a temple spire. b35 took the shikhara cues out
+    // of it — the steep taper, the corner mini-spires and the gold kalasha — so it
+    // reads as the old lookout it is called, while the seven ledges and the crown
+    // (and the climb up them) stay exactly where they were.
     {
       const SZ = 8.9;
       const baseY = P + 4.05;
       let w = 5.1;
       let y = baseY;
+      const watchWood = std({ map: repeat(T.wood, 1, 2), color: 0x6b4a34, roughness: 0.9 });
       for (let i = 0; i < 7; i += 1) {
         const h = 0.78 - i * 0.055;
         TIERS.push({ i, w, y0: y, y1: y + h, h, face: SZ - w * 0.45 });
@@ -2133,9 +2154,11 @@ export function buildWorld(scene, T, renderer) {
         tier.castShadow = true;
         tier.receiveShadow = true;
         temple.add(tier);
-        // carved band at the foot of each tier
-        const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.1, w * 0.9 + 0.14), M.carvedDeep);
+        // a timber course at the foot of each storey, the way a watchtower is
+        // floored, instead of the carved temple band
+        const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.1, w * 0.9 + 0.14), watchWood);
         band.position.set(0, y + 0.05, SZ);
+        band.castShadow = true;
         temple.add(band);
         // vertical ribs on the front and back faces
         const ribs = [];
@@ -2144,14 +2167,16 @@ export function buildWorld(scene, T, renderer) {
           ribs.push({ x: k * (w / 5.4), y: y + h / 2, z: SZ + w * 0.452 + 0.02, sx: 1, sy: h / 0.5, sz: 1 });
         }
         temple.add(instanced(new THREE.BoxGeometry(0.1, 0.5, 0.06), M.carvedDeep, ribs, { cast: false }));
-        // corner mini-spires
+        // a short timber post at each corner of the storey (the shikhara's little
+        // corner spires are gone), so the frame of the tower shows from below
         for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-          const spire = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 6), M.carved);
-          spire.position.set((cx * w) / 2, y + h + 0.08, SZ + (cz * w * 0.9) / 2);
-          temple.add(spire);
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.4, 0.09), watchWood);
+          post.position.set((cx * w) / 2, y + h + 0.14, SZ + (cz * w * 0.9) / 2);
+          post.castShadow = true;
+          temple.add(post);
         }
         y += h;
-        w *= 0.83;
+        w *= 0.915;
       }
 
       // b28: the climb. Each tier's south lip carries a carved corbel — a shelf
@@ -2182,14 +2207,13 @@ export function buildWorld(scene, T, renderer) {
         holds.push({ x: hx, y: t.y1, z: t.face - 0.28 });
       }
 
-      // b28: the crown. A carved capstone laid over the last tier gives the
-      // summit a place to stand — the tier's own top is only 1.5 m across with
-      // the kalasha in the middle of it. The kalasha still crowns the tower from
-      // below; from up here it is the company you keep at the top.
-      const CAPW = 2.14;
-      const CAPD = 1.80;
+      // b35: the lookout deck. With the gentler taper the last storey is wide
+      // enough for a deck that is a step proud of it — a place to stand at the
+      // rail, not a capstone balanced on a spire.
+      const CAPW = 2.98;
+      const CAPD = 2.58;
       CAP = { minX: -CAPW / 2, maxX: CAPW / 2, minZ: SZ - CAPD / 2, maxZ: SZ + CAPD / 2, y: y + 0.20 };
-      // a drip moulding first, then the cap itself, then a proud rim round its
+      // a drip moulding first, then the deck itself, then a proud rim round its
       // lip: three carved courses instead of one slab laid on top
       const dripM = new THREE.Mesh(new THREE.BoxGeometry(CAPW + 0.16, 0.07, CAPD + 0.16), M.carvedDeep);
       dripM.position.set(0, y + 0.035, SZ);
@@ -2204,13 +2228,9 @@ export function buildWorld(scene, T, renderer) {
       const rim = new THREE.Mesh(rimGeo, M.stoneWarm);
       rim.position.set(0, y + 0.17, SZ);
       temple.add(rim);
-      for (const [kx, kz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const bud = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.17, 6), M.brass);
-        bud.position.set(kx * (CAPW / 2 - 0.03), y + 0.26, SZ + kz * (CAPD / 2 - 0.03));
-        temple.add(bud);
-      }
-      // a low parapet round the crown — the summit is a place to stand and look
-      // out, not a lid — with a gap at the south where the climb comes up
+      // a low parapet round the deck — the top is a place to stand and look out,
+      // not a lid — with a gap at the south where the climb comes up, and a timber
+      // post at each corner of it
       {
         const railMat = M.carvedDeep;
         const add = (w, d, px, pz) => {
@@ -2227,6 +2247,15 @@ export function buildWorld(scene, T, renderer) {
         add(CAPW + 0.06, 0.09, 0, CAP.maxZ - 0.045);
         add(0.09, CAPD + 0.06, CAP.minX + 0.045, SZ);
         add(0.09, CAPD + 0.06, CAP.maxX - 0.045, SZ);
+        for (const [kx, kz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.08), watchWood);
+          post.position.set(kx * (CAPW / 2 - 0.07), y + 0.52, SZ + kz * (CAPD / 2 - 0.07));
+          post.castShadow = true;
+          temple.add(post);
+          const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), M.brass);
+          knob.position.set(kx * (CAPW / 2 - 0.07), y + 0.83, SZ + kz * (CAPD / 2 - 0.07));
+          temple.add(knob);
+        }
       }
       CAM_BLOCKS.push({
         minX: CAP.minX, maxX: CAP.maxX, minZ: CAP.minZ, maxZ: CAP.maxZ,
@@ -2246,14 +2275,43 @@ export function buildWorld(scene, T, renderer) {
         tiers: TIERS.map((t) => ({ y: t.y1, w: t.w })),
       };
 
-      const kalasha = lathe([[0.34, 0], [0.4, 0.12], [0.2, 0.36], [0.3, 0.55], [0.12, 0.72], [0.03, 0.84]], 14, M.gold, { x: 0, y: CAP.y, z: SZ });
-      temple.add(kalasha);
+      // b35: the lookout lamp. The gold kalasha of the temple spire is gone; the
+      // top of a watchtower carries a brass lantern on a stone pad, and that is
+      // the warm point the valley sees after dark.
+      {
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.31, 0.22, 8), M.stoneWarm);
+        pad.position.set(0, CAP.y + 0.11, SZ);
+        pad.castShadow = true;
+        temple.add(pad);
+        const cage = new THREE.Group();
+        for (let k = 0; k < 4; k += 1) {
+          const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.44, 0.026), M.brass);
+          bar.position.set(Math.cos(a) * 0.115, 0.22, Math.sin(a) * 0.115);
+          cage.add(bar);
+        }
+        const glass = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.12, 0.13, 0.34, 8, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xffcf94, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }),
+        );
+        glass.position.y = 0.21;
+        cage.add(glass);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.16, 4), M.bronze);
+        roof.position.y = 0.52;
+        roof.rotation.y = Math.PI / 4;
+        cage.add(roof);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), M.brass);
+        tip.position.y = 0.62;
+        cage.add(tip);
+        cage.position.set(0, CAP.y + 0.22, SZ);
+        temple.add(cage);
+      }
       // the tower owns the middle of the terrace: nobody walks through it up there
       // (the camera reads the tapered tiers above instead of this full-height fence)
       rect(-2.62, 2.62, SZ - 2.36, SZ + 2.36, 99, ROOF.y, { cam: false });
       const finialGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glow, color: 0xffc06a, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
-      finialGlow.position.set(0, CAP.y + 0.6, SZ);
-      finialGlow.scale.setScalar(2.4);
+      finialGlow.position.set(0, CAP.y + 0.48, SZ);
+      finialGlow.scale.setScalar(1.8);
       temple.add(finialGlow);
     }
 
@@ -4894,10 +4952,11 @@ export function buildWorld(scene, T, renderer) {
     // b25: the basket stood at (7.3, 5.62) — dead centre of the 1.15 m walk
     // between the hall plinth and the pond. With its collider that shut the
     // walk completely (the only way round to the hill terrace), so the user
-    // could not get past it. It now sits at the foot of the plinth just north
-    // of the pool's west shore, where the walk opens out and nothing has to
-    // squeeze past it.
-    const bx = 7.15, bz = 6.95;
+    // could not get past it. It moved to the foot of the plinth just north of
+    // the pool's west shore — where b35 found it still squeezing that walk down
+    // to 0.26 m, so it now stands clear of the lane altogether, in the open
+    // corner between the hall's east wall and the pool's north shore.
+    const bx = 8.3, bz = 7.5;
     const clay = std({ color: 0xa9603f, roughness: 0.95, side: THREE.DoubleSide });
     const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.17, 16, 1, true), clay);
     basket.position.set(bx, 0.09, bz);
@@ -4922,7 +4981,11 @@ export function buildWorld(scene, T, renderer) {
     circle(bx, bz, 0.28, 0.3);
   }
 
-  function buildDiya() {
+  function buildDiya(kind = 0) {
+    // b35: two kinds of lamp go on the water — the clay pot as before, and the
+    // dona, the little leaf boat a lamp is set on at the river: two leaves folded
+    // under a clay cup, which is the shape the Ganges aarti is remembered by.
+    if (kind === 1) return buildDona();
     const g = new THREE.Group();
     const bowl = lathe(
       [[0.035, 0], [0.085, 0.012], [0.115, 0.045], [0.108, 0.07], [0.075, 0.055]],
@@ -4944,15 +5007,58 @@ export function buildWorld(scene, T, renderer) {
     return { group: g, wick, glow };
   }
 
-  world.floatDiya = (x, z) => {
+  // The dona: two leaves folded into a shallow boat, a clay cup of oil in the
+  // middle and one flame. It sits a little lower than the pot and rides the water
+  // the same way.
+  function buildDona() {
+    const g = new THREE.Group();
+    const leafA = std({ color: 0x3f6b46, roughness: 0.86, side: THREE.DoubleSide });
+    const leafB = std({ color: 0x5c8a52, roughness: 0.86, side: THREE.DoubleSide });
+    for (const [rot, mat, sx] of [[0, leafA, 1], [Math.PI / 2.3, leafB, 0.86]]) {
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 7), mat);
+      leaf.scale.set(0.17 * sx, 0.028, 0.105 * sx);
+      leaf.rotation.y = rot;
+      leaf.position.y = 0.028;
+      g.add(leaf);
+    }
+    // a marigold tucked at the rim, the way a lamp is sent off
+    const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), M.marigold);
+    bloom.scale.y = 0.7;
+    bloom.position.set(0.12, 0.045, 0.03);
+    g.add(bloom);
+    const cup = lathe(
+      [[0.042, 0], [0.056, 0.012], [0.05, 0.036]],
+      10,
+      std({ color: 0xa85c39, roughness: 0.9 }),
+      { y: 0.045 },
+    );
+    g.add(cup);
+    const wick = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.07, 6), M.flame);
+    wick.position.y = 0.1;
+    g.add(wick);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: T.glow, color: 0xffb066, transparent: true, opacity: 0.7,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    glow.position.y = 0.105;
+    glow.scale.setScalar(0.78);
+    g.add(glow);
+    return { group: g, wick, glow };
+  }
+
+  // Put a lamp on the water: `fixed` keeps it where it was set (a visitor's lamp,
+  // seen from another visitor's screen), otherwise it drifts round the pool as
+  // the clay lamps always have.
+  const spawnDiya = (x, z, { fixed = false, kind = null } = {}) => {
     if (!pondInfo) return null;
-    const { group, wick, glow } = buildDiya();
+    const { group, wick, glow } = buildDiya(kind === null ? (Math.random() < 0.5 ? 1 : 0) : kind);
     const { cx, cz, rx, rz, level } = pondInfo;
     const startA = Math.atan2((z - cz) / rz, (x - cx) / rx);
     const startR = Math.hypot((x - cx) / rx, (z - cz) / rz);
     const state = {
-      group, wick, glow, age: 0,
-      a0: startA, r0: Math.min(0.94, Math.max(0.55, startR)), speed: 0.055 + Math.random() * 0.02, phase: Math.random() * 6.28,
+      group, wick, glow, age: 0, fixed, fx: x, fz: z,
+      a0: startA, r0: Math.min(0.94, Math.max(0.55, startR)),
+      speed: 0.055 + Math.random() * 0.02, phase: Math.random() * 6.28,
       cx, cz, rx, rz, level,
     };
     group.position.set(x, level + 0.02, z);
@@ -4961,6 +5067,41 @@ export function buildWorld(scene, T, renderer) {
     devices.diyas.push(state);
     if (world.pond) world.pond.material.uniforms.uTouch.value.set(x, 0, world.time || 0);
     return state;
+  };
+
+  world.floatDiya = (x, z) => spawnDiya(x, z, { fixed: false });
+
+  /* ---- the lamps afloat while their visitors are here ---- */
+  // Each visitor may leave one lamp on the pool; every other visitor's lamp is
+  // drawn where they set it, and goes when they do. They are fixed in place (a
+  // breath of drift, no voyage round the pond), because the person who set it is
+  // still standing at the edge.
+  const peerDiyas = new Map();
+  const removeDiya = (state) => {
+    scene.remove(state.group);
+    state.group.traverse((node) => {
+      if (node.geometry) node.geometry.dispose();
+      if (node.material && node.material.dispose) node.material.dispose();
+    });
+    const i = devices.diyas.indexOf(state);
+    if (i >= 0) devices.diyas.splice(i, 1);
+  };
+  world.setPeerDiya = (id, x, z) => {
+    const cur = peerDiyas.get(id);
+    if (cur && Math.hypot(cur.fx - x, cur.fz - z) < 0.4) return cur;
+    if (cur) { removeDiya(cur); peerDiyas.delete(id); }
+    const state = spawnDiya(x, z, { fixed: true });
+    if (state) peerDiyas.set(id, state);
+    return state;
+  };
+  world.clearPeerDiya = (id) => {
+    const cur = peerDiyas.get(id);
+    if (!cur) return;
+    removeDiya(cur);
+    peerDiyas.delete(id);
+  };
+  world.clearPeerDiyas = () => {
+    for (const id of [...peerDiyas.keys()]) world.clearPeerDiya(id);
   };
 
   /* ---- marigolds for the shrine: piles that grow ring by ring ---- */
@@ -5564,13 +5705,22 @@ export function buildWorld(scene, T, renderer) {
     // clay lamps drifting on the lotus pool
     devices.diyas.forEach((d, i) => {
       d.age += dt;
-      const a = d.a0 + d.age * d.speed;
-      const r = d.r0 + 0.06 * Math.sin(d.age * 0.21 + d.phase);
-      d.group.position.x = d.cx + Math.cos(a) * d.rx * r;
-      d.group.position.z = d.cz + Math.sin(a) * d.rz * r;
-      d.group.position.y = d.level + 0.02 + Math.sin(t * 1.3 + i * 2.1) * 0.008;
-      d.group.rotation.y += dt * 0.06;
-      d.group.rotation.z = Math.sin(t * 1.1 + i) * 0.05;
+      if (d.fixed) {
+        // a visitor's lamp, drawn where they set it: a breath of drift at the rim
+        d.group.position.x = d.fx + Math.sin(d.age * 0.35 + d.phase) * 0.06;
+        d.group.position.z = d.fz + Math.cos(d.age * 0.29 + d.phase) * 0.05;
+        d.group.position.y = d.level + 0.02 + Math.sin(t * 1.3 + i * 2.1) * 0.008;
+        d.group.rotation.y += dt * 0.05;
+        d.group.rotation.z = Math.sin(t * 1.1 + i) * 0.06;
+      } else {
+        const a = d.a0 + d.age * d.speed;
+        const r = d.r0 + 0.06 * Math.sin(d.age * 0.21 + d.phase);
+        d.group.position.x = d.cx + Math.cos(a) * d.rx * r;
+        d.group.position.z = d.cz + Math.sin(a) * d.rz * r;
+        d.group.position.y = d.level + 0.02 + Math.sin(t * 1.3 + i * 2.1) * 0.008;
+        d.group.rotation.y += dt * 0.06;
+        d.group.rotation.z = Math.sin(t * 1.1 + i) * 0.05;
+      }
       const flick = 0.82 + 0.18 * Math.sin(t * 8 + i * 3.1) * Math.sin(t * 3.3 + i);
       d.wick.scale.y = 0.85 + flick * 0.3;
       d.glow.scale.setScalar(0.8 + flick * 0.25);
