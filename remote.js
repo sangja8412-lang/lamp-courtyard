@@ -1,5 +1,5 @@
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b32';
-import { ACT } from './live.js?v=b32';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b33';
+import { ACT } from './live.js?v=b33';
 
 /* ------------------------------------------------------------------ *
  *  Lamp Courtyard — the other visitors
@@ -339,7 +339,7 @@ class RemoteVisitor {
     rig.skirt.position.y = -sitLotus * 0.01;
 
     const rootY = this.y - STAND_HIP * sit - crouch * 0.16 * (1 - climbAmt);
-    rig.root.position.set(this.x, rootY, this.z);
+    rig.root.position.set(this.x + (this.offX || 0), rootY, this.z + (this.offZ || 0));
     rig.root.rotation.y = this.yaw + Math.PI;
     rig.shadow.position.y = 0.02;
     rig.shadow.material.opacity = this.climb > 0.5 ? 0 : 0.34;
@@ -381,6 +381,7 @@ export class CourtyardCast {
     this.pilgrims = [];
     this.pilgrimsOn = null;
     this.player = { x: 0, y: 0, z: 0 };
+    this.arriveStep = 0;
   }
 
   /** The latest presence list. Avatars are built and dropped here, never per frame. */
@@ -463,9 +464,23 @@ export class CourtyardCast {
 
   update(dt, camera, playerPos) {
     if (playerPos) { this.player.x = playerPos.x; this.player.y = playerPos.y; this.player.z = playerPos.z; }
+    this.arriveStep += dt;
     for (const v of this.visitors.values()) {
       if (!v.root.visible) continue;
       if (camera) v.camDist = camera.position.distanceTo(v.root.position);
+      // Two people opening the courtyard at the same moment arrive on the same
+      // paving stone. Rather than stand one inside the other, the other visitor
+      // is drawn a step to the side (never moved on the server, so walking away
+      // immediately puts them back where they really are).
+      const dx = v.x - this.player.x;
+      const dz = v.z - this.player.z;
+      const tooClose = Math.hypot(dx, dz) < 0.55;
+      const ang = ((v.seed || 0) % 8) / 8 * Math.PI * 2 + this.arriveStep * 0.35;
+      const wantX = tooClose ? Math.cos(ang) * 0.62 : 0;
+      const wantZ = tooClose ? Math.sin(ang) * 0.62 : 0;
+      const k = 1 - Math.exp(-6 * dt);
+      v.offX = (v.offX || 0) + (wantX - (v.offX || 0)) * k;
+      v.offZ = (v.offZ || 0) + (wantZ - (v.offZ || 0)) * k;
       v.update(dt);
     }
     for (const p of this.pilgrims) {

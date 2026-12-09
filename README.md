@@ -107,7 +107,7 @@ the page is the anonymous place and posture of your visitor while the courtyard 
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b32`. Module imports carry `?v=b32` so browsers pick up a new version.
+- Build `b33`. Module imports carry `?v=b33` so browsers pick up a new version.
 
 ## The far view (b26)
 
