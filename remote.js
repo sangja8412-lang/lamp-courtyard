@@ -1,5 +1,5 @@
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b33';
-import { ACT } from './live.js?v=b33';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b34';
+import { ACT } from './live.js?v=b34';
 
 /* ------------------------------------------------------------------ *
  *  Lamp Courtyard — the other visitors
@@ -416,6 +416,16 @@ export class CourtyardCast {
         v.sitStyle = peer.sitStyle ? 1 : 0;
         this.visitors.set(peer.id, v);
       }
+      if (!v.seenOnce) {
+        v.seenOnce = true;
+        // arriving on the very stone you stand on: step aside at once rather than
+        // slide out of you over the next half second
+        if (Math.hypot(peer.x - this.player.x, peer.z - this.player.z) < 0.6) {
+          const ang = ((peer.seed || 0) % 8) / 8 * Math.PI * 2;
+          v.offX = Math.cos(ang) * 0.85;
+          v.offZ = Math.sin(ang) * 0.85;
+        }
+      }
       v.misses = 0;
       v.aim(peer);
       v.root.visible = true;
@@ -474,11 +484,11 @@ export class CourtyardCast {
       // immediately puts them back where they really are).
       const dx = v.x - this.player.x;
       const dz = v.z - this.player.z;
-      const tooClose = Math.hypot(dx, dz) < 0.55;
-      const ang = ((v.seed || 0) % 8) / 8 * Math.PI * 2 + this.arriveStep * 0.35;
-      const wantX = tooClose ? Math.cos(ang) * 0.62 : 0;
-      const wantZ = tooClose ? Math.sin(ang) * 0.62 : 0;
-      const k = 1 - Math.exp(-6 * dt);
+      const tooClose = Math.hypot(dx, dz) < 0.6;
+      const ang = ((v.seed || 0) % 8) / 8 * Math.PI * 2;
+      const wantX = tooClose ? Math.cos(ang) * 0.85 : 0;
+      const wantZ = tooClose ? Math.sin(ang) * 0.85 : 0;
+      const k = 1 - Math.exp(-10 * dt);
       v.offX = (v.offX || 0) + (wantX - (v.offX || 0)) * k;
       v.offZ = (v.offZ || 0) + (wantZ - (v.offZ || 0)) * k;
       v.update(dt);

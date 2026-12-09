@@ -107,7 +107,7 @@ the page is the anonymous place and posture of your visitor while the courtyard 
 - Tested in headless Chromium at 390×844 (portrait): every station can be reached by
   walking from the start, fires its animation and sound, and the console stays clean.
   Physical iPhone touch, pinch and audio output are not yet verified.
-- Build `b33`. Module imports carry `?v=b33` so browsers pick up a new version.
+- Build `b34`. Module imports carry `?v=b34` so browsers pick up a new version.
 
 ## The far view (b26)
 
@@ -410,6 +410,11 @@ and they step away the moment a real visitor walks in, so a person is never mist
 for one of them. When the connection is unavailable or the room cannot be reached, the
 courtyard is simply a private walk again and the badge never appears (`?live=off` does
 the same on purpose).
+
+**Arrivals.** Two people opening the courtyard in the same moment land on the same
+paving stone. The far visitor is drawn up to 0.85 m to the side while their place on
+the server stays put, so the two stand beside each other and walking away puts them
+back exactly where they are (b33, widened in b34).
 
 **Checked** (`tools/b32_live_two.py`, two browser processes, `shots/b32-*.jpg` and
 `shots/b32-live-two.json`): both sides see the other's avatar and the `2 together`

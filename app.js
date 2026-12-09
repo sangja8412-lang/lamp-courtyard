@@ -1,10 +1,10 @@
-import * as THREE from './three.module.js?v=b33';
-import { createTextures } from './textures.js?v=b33';
-import { buildWorld, ROOF } from './world.js?v=b33';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b33';
-import { AudioEngine } from './audio.js?v=b33';
-import { CourtyardLive } from './live.js?v=b33';
-import { CourtyardCast } from './remote.js?v=b33';
+import * as THREE from './three.module.js?v=b34';
+import { createTextures } from './textures.js?v=b34';
+import { buildWorld, ROOF } from './world.js?v=b34';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b34';
+import { AudioEngine } from './audio.js?v=b34';
+import { CourtyardLive } from './live.js?v=b34';
+import { CourtyardCast } from './remote.js?v=b34';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -2583,9 +2583,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b33';
+window.__build = 'b34';
 window.__courtyard = {
-  build: 'b33', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b34', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
   makeNameTag, attachNameTag, myName, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
   cast, presencePose, startSharing, setLiveBadge, liveOnline: () => liveOnline,
