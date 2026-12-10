@@ -505,3 +505,94 @@ and both read `You and <name> exchanged Namaste 🙏`; a lamp floated by one is 
 wire); a hand-written node (`n: "HACKED NAME TEXT", i: 999`) is drawn as `Visitor` by
 both; a lone tab writes four times in twelve seconds; `Others` takes the visible visitor
 count from 1 to 0 and back.
+
+## The sound of the place, and eight things that were wrong (b36)
+
+b36 is the list the user left on 2026-12-10 after a week on the real device — seven
+small wrongnesses and one piece of work he had been asking for since the sound meeting.
+All eight are in.
+
+**The bench on the hill terrace.** `Pause at the terrace` stood at `(0, 18.2)`, dead in
+front of the terrace bench, so the nearest thing at the bench was the pause and the seat
+was never offered (`NEXT-TODO` 1, the note from the phone). The pause has moved to the
+rail a little west `(-3.4, 19.3)` and the bench keeps its own front step at `(0, 18.2)`;
+standing there now labels the button `Sit on the terrace bench` and the sit animation
+takes her up onto it (checked: `seatY 1.86`, then `Stand up`).
+
+**The guide closes.** On a phone the `?` guide was taller than the space between the top
+bar and the dial, so it ran up over the very button that opened it. It now has a
+`max-height` of the screen minus the top bar, the dial and both safe areas, scrolls
+inside (`overflow-y: auto`, `touch-action: pan-y`), and closes three ways: its own `×`
+in a sticky header, a tap on the dimmed courtyard (`#help-scrim`), or Escape. `?` again
+works too, because the scrim under it now takes the tap and closes.
+
+**The sound comes back.** iOS turns the audio context `interrupted` (not `suspended`)
+when the app goes away, and a WKWebView can even come back saying `running` with a clock
+that no longer moves. `unlock()` now resumes whenever `ctx.state !== 'running'`, and one
+recovery function is bound to `visibilitychange` (visible), `pageshow`, `focus` and the
+first `pointerdown`/`touchend` anywhere. If the clock has not advanced 0.9 s after a
+resume, the graph is rebuilt from scratch (old context closed, new one built, place and
+mute restored). Checked in the browser: a suspended context is `running` again after a
+`visibilitychange`.
+
+**The walls hold.** The west covered walk's low parapet is drawn at `x = −(8.5 + 2.05)`,
+but its collider was written `rect(sx * (COL_X + 1.9), sx * (COL_X + 2.2), …)` — on the
+west side `sx = −1` turns that into `minX = −10.4, maxX = −10.7`, an inverted rect that
+blocks nothing. That was the wall the user walked through in the flower garden
+(`Sit in the side walk` on the far side). The call site now passes its two x values and
+`rect()` itself normalises `min`/`max` for x and z, so no other mirrored collider can go
+quiet the same way. Every point of the parapet's drawn footprint is now blocked
+(`tools/b36_verify.py`), and a body walking west stops at `x = −10.10` (the wall's face
+less the 0.24 m body pad).
+
+**The walls have pictures.** The hall's outer side walls carried the same carved
+figure in every niche — a cylinder, a ball and a bar, which read as a row of chess
+pawns. Each of the eight niches a side now carries its own relief, drawn once into a
+256² canvas and used as both the colour and the bump map of its panel (no extra draw
+calls): a lotus medallion, a standing diya, a mandala, a seated figure with a halo and
+joined palms, and a kalash of leaves, cycling so no two neighbours match and the two
+walls differ. A carved sill, a gold boss and a small kudu arch (three instanced meshes
+for all sixteen niches) crown each one.
+
+**The back wall speaks to the terrace.** From the hill terrace bench the hall's rear
+wall was a wide, blank sheet of plaster. It now has a carved plinth and a cornice with
+dentils, corner pilasters, three niches with their own reliefs (lotus, a seated figure,
+a diya), a small brass lamp on a shelf under each with its glow, and a vine that has
+found the west corner. The whole thing is about twenty draw calls, most of them
+instanced, and the wall now reads as the back of a temple rather than a wall.
+
+**Names you can read.** The badge over the visitor's head was 0.60 m wide with a 52 %
+background, so `Me · Tara` was a smudge against the dusk. It is 0.72 m wide with a 90 %
+background, a brighter rim, bolder 44 px text with a shadow, `toneMapped: false`, and it
+no longer fades to a quarter when the camera comes close (0.4 is the floor).
+
+**The sound of the place.** Following the four-AI sound meeting of 2026-12-10 (the user
+liked both samples and chose the hybrid), the courtyard is spatial and only the bell
+brings music:
+
+- **Beds by place.** A tanpura-ish bed at A2/D3 with its octaves at 220–440 Hz (the
+  part a phone speaker can carry), a low pad, a moving wind, a high leaf-air, the
+  lotus pool's water and the roof's wind. `setPlace()` crossfades six layer gains on
+  every zone change: the hall muffles the outside (wind 0.055), the pool brings water
+  up (0.115), the roof terrace and the watchtower raise the wind and hush the court.
+  The pool also has its own hysteresis by distance, so stopping at the rim is rewarded:
+  water up at 1.35 pool-radii, down at 1.9 (checked `0.111 → 0.115 → 0.004`).
+- **Footsteps by ground.** Stone rings with a pebble tick, the tower's timber ledges
+  knock hollow (a 132 Hz thock under a band-passed scuff), the garden's moss and the
+  meadow's earth swallow the top of the step.
+- **The bell, and what comes with it.** The bell's bus is 0.45 (was 0.9, −6 dB). Ringing
+  it ducks the beds to 0.42 and brings a short phrase in the reel's own voice
+  (`work/lamp-reels/make_audio.py`): tanpura plucks Pa–sa–sa–Sa under a bansuri line in
+  D major pentatonic (D4→E4→F♯4→A4, glissando, vibrato, breath). It is synthesised in
+  the page, 0 KB, and never repeats closer than 6 s. The conch does the same, quieter.
+- **The crickets are gone.** The two square-wave chirp trains were 8-bit game texture,
+  not evening air; they are removed rather than made louder.
+- **Rites duck.** Lighting, offering, floating a lamp, incense and a ribbon each step
+  the beds back for a moment (`duck()`).
+- **Reverb is cached.** The convolution impulse is built once per
+  (seconds, decay, sample rate) and kept in a `Map`; event sounds no longer rebuild a
+  2ch × 3.2 s buffer every time. Noise buffers are cached the same way.
+- **Measured** (`tools/b36_levels.py`, analyser on the master): courtyard ambience
+  RMS −32.8 dBFS (peak −22.6), hall −33.9, pool −36.0, and the bell moment peaks at
+  −13.7. Draw cost of all the new carving: 1,118 → 1,126 calls and 138.9k → 145.6k
+  triangles (b35 → b36, same camera), so nothing here costs a frame.

@@ -1,10 +1,10 @@
-import * as THREE from './three.module.js?v=b35';
-import { createTextures } from './textures.js?v=b35';
-import { buildWorld, ROOF } from './world.js?v=b35';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b35';
-import { AudioEngine } from './audio.js?v=b35';
-import { CourtyardLive, VISITOR_NAMES, nameFromIndex } from './live.js?v=b35';
-import { CourtyardCast } from './remote.js?v=b35';
+import * as THREE from './three.module.js?v=b36';
+import { createTextures } from './textures.js?v=b36';
+import { buildWorld, ROOF } from './world.js?v=b36';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b36';
+import { AudioEngine } from './audio.js?v=b36';
+import { CourtyardLive, VISITOR_NAMES, nameFromIndex } from './live.js?v=b36';
+import { CourtyardCast } from './remote.js?v=b36';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -108,32 +108,44 @@ function roundRectPath(g, x, y, w, h, r) {
 // dimmer rim for the quiet pilgrims the courtyard keeps for company when
 // nobody else is walking it — so a real person is never mistaken for one.
 function makeNameTag(name, { dim = false, me = false } = {}) {
-  const W = 320;
-  const H = 88;
+  // b36: the badge was 0.60 m wide with a 52% background, so against the dusk
+  // it read as a smudge — the visitor asked for their own name to be clear. It
+  // is now a little larger, nearly opaque, with a shadow under the letters and
+  // a brighter rim; other visitors' tags keep a cooler, quieter tone but are
+  // legible too.
+  const W = 384;
+  const H = 104;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, W, H);
-  const pad = 7;
+  const pad = 6;
   roundRectPath(g, pad, pad, W - pad * 2, H - pad * 2, (H - pad * 2) / 2);
-  g.fillStyle = dim ? 'rgba(20, 20, 30, 0.4)' : 'rgba(24, 17, 30, 0.52)';
+  g.fillStyle = dim ? 'rgba(16, 16, 26, 0.74)' : 'rgba(20, 14, 26, 0.9)';
   g.fill();
-  g.strokeStyle = dim ? 'rgba(186, 196, 216, 0.42)' : 'rgba(255, 199, 133, 0.62)';
-  g.lineWidth = 3.5;
+  g.strokeStyle = dim ? 'rgba(198, 208, 228, 0.7)' : 'rgba(255, 208, 148, 0.95)';
+  g.lineWidth = 4.5;
   g.stroke();
-  g.font = `${dim ? 400 : 500} 38px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
+  g.font = `${dim ? 600 : 700} 44px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = dim ? 'rgba(222, 228, 240, 0.72)' : 'rgba(255, 238, 218, 0.96)';
-  g.fillText(me ? `Me · ${name}` : name, W / 2, H / 2 + 2, W - pad * 2 - 18);
+  g.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  g.shadowBlur = 6;
+  g.shadowOffsetY = 1;
+  g.fillStyle = dim ? 'rgba(236, 241, 250, 0.95)' : 'rgba(255, 244, 228, 1)';
+  g.fillText(me ? `Me · ${name}` : name, W / 2, H / 2 + 2, W - pad * 2 - 16);
+  g.shadowColor = 'transparent';
+  g.shadowBlur = 0;
+  g.shadowOffsetY = 0;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: tex, transparent: true, depthWrite: false, depthTest: true, opacity: dim ? 0.8 : 0.94,
+    map: tex, transparent: true, depthWrite: false, depthTest: true, opacity: dim ? 0.9 : 1,
+    toneMapped: false,
   }));
-  sprite.scale.set(0.60, 0.165, 1);
+  sprite.scale.set(0.72, 0.195, 1);
   sprite.center.set(0.5, 0);          // the capsule sits ON the anchor point
   sprite.renderOrder = 4;
   return sprite;
@@ -1572,7 +1584,7 @@ function applyPose(dt) {
     // fade a little when the camera is right on top of her, so it never sits on
     // her face in a close-up
     const d = camera.position.distanceTo(visitor.root.position);
-    myTag.material.opacity = 0.94 * Math.max(0.25, Math.min(1, (d - 2.0) / 1.6));
+    myTag.material.opacity = Math.max(0.4, Math.min(1, (d - 2.0) / 1.6));
   }
 }
 
@@ -1588,6 +1600,24 @@ function onZoneEnter(name) {
     S.shankhaHeard = true;
     audio.shankha(0.5);
   }
+}
+
+// b36 — what is under her feet. Stone rings, the garden's moss and the meadow's
+// earth swallow the top of a step, and the tower's timber ledges knock hollow.
+function groundSurface() {
+  if (S.climb) return 'wood';
+  const x = S.pos.x, z = S.pos.z, y = S.pos.y;
+  if (y > 3.6) return 'stone';                 // roof deck, terraces, tower crown
+  if (z < -17.8) {
+    const F = world.field;
+    if (F) {
+      if (Math.hypot(x - F.plaza.x, z - F.plaza.z) < 3.0) return 'stone';
+      if (Math.hypot(x - F.shrine.x, z - F.shrine.z) < 2.2) return 'stone';
+    }
+    return 'earth';
+  }
+  if (x < -8.4) return 'grass';                // the bell garden's moss
+  return 'stone';
 }
 
 function zoneName() {
@@ -1663,7 +1693,7 @@ function stepJourney(dt) {
   S.stride += step * 6.4;
   if (S.stride - S.lastStep > 2.2) {
     S.lastStep = S.stride;
-    audio.step(0.8);
+    audio.step(0.8, groundSurface());
   }
   return true;
 }
@@ -1723,7 +1753,7 @@ function moveBy(dt) {
     S.stride += speedNow * dt * 6.4;
     if (S.stride - S.lastStep > 2.2) {
       S.lastStep = S.stride;
-      audio.step(Math.min(1, speedNow / 2.2));
+      audio.step(Math.min(1, speedNow / 2.2), groundSurface());
     }
   } else {
     S.speed01 *= Math.max(0, 1 - dt * 6);
@@ -1866,7 +1896,7 @@ function endClimb() {
     S.pos.set(CLIMB.base.x, CLIMB.base.y, CLIMB.base.z);
     S.yaw = Math.PI;
     S.camYaw = Math.PI;
-    audio.step(1);
+    audio.step(1, 'stone');
     showCaption('Both feet back on the roof terrace.');
   }
   refreshAction();
@@ -1898,7 +1928,7 @@ function stepClimb(dt) {
   S.yaw = 0;
   if (!c.stepped && p > 0.14) {
     c.stepped = true;
-    audio.step(0.5);
+    audio.step(0.5, 'wood');
     audio.rustle(0.16);
   }
   if (p >= 1) {
@@ -2102,6 +2132,11 @@ function beginAction(target) {
     bell: 2.1, bellHall: 1.9, eave: 2.3, flowers: 1.6, altar: 2.0, offer: 1.8,
     lamp: 1.8, lampOut: 1.6, incense: 2.2, water: 1.9, diya: 2.6, ribbon: 2.2, wave: 2.8, namaste: 3.0,
   };
+  // b36: a rite steps the courtyard's beds back for a moment, so the bell, the
+  // lamp and the offering sit in front instead of inside the ambience.
+  if (['altar', 'offer', 'diya', 'incense', 'lamp', 'lampOut', 'flowers', 'ribbon', 'water'].includes(st.action)) {
+    audio.duck(1.9, 0.68);
+  }
   S.act = { id: st.action, st, t: 0, dur: durations[st.action] || 1.4, label: actionLabel(st), fired: 0 };
 }
 
@@ -2565,7 +2600,7 @@ function updateSitMove(dt) {
       S.stride += stepDist * 6.4;
       if (S.stride - S.lastStep > 2.2) {
         S.lastStep = S.stride;
-        audio.step(0.45);
+        audio.step(0.45, groundSurface());
       }
       S.speed01 += (Math.min(1, (stepDist / Math.max(dt, 1e-4)) / 2.35) - S.speed01) * 0.5;
     } else {
@@ -2653,7 +2688,29 @@ document.querySelector('#begin').addEventListener('click', () => {
 });
 
 document.querySelector('#open-help').addEventListener('click', () => {
-  document.querySelector('#help').classList.toggle('open');
+  setHelp(!helpPanel.classList.contains('open'));
+});
+const helpPanel = document.querySelector('#help');
+const helpScrim = document.querySelector('#help-scrim');
+const helpToggle = document.querySelector('#open-help');
+// b36: the guide closes the ways a panel on a phone is expected to close — its
+// own ×, a tap on the dimmed courtyard behind it, or Escape on a keyboard. It
+// also scrolls inside (`max-height` on the panel), so the `?` that opened it is
+// never buried under the guide.
+function setHelp(open) {
+  helpPanel.classList.toggle('open', open);
+  helpScrim.classList.toggle('open', open);
+  helpToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    const body = document.querySelector('#help-body');
+    if (body) body.scrollTop = 0;
+  }
+}
+const helpClose = document.querySelector('#help-close');
+if (helpClose) helpClose.addEventListener('click', () => setHelp(false));
+if (helpScrim) helpScrim.addEventListener('pointerdown', (e) => { e.stopPropagation(); setHelp(false); });
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && helpPanel.classList.contains('open')) { e.preventDefault(); setHelp(false); }
 });
 muteBtn.addEventListener('click', () => {
   audio.unlock();
@@ -2760,8 +2817,16 @@ function tick(now) {
     if (placeEl.dataset.zone !== name) {
       placeEl.dataset.zone = name;
       placeEl.textContent = name;
+      audio.setPlace(name);
       onZoneEnter(name);
     }
+  }
+  // the pool's water is heard by where she is, not by a zone label alone
+  if (audio.ready && world.poolInfo) {
+    const { cx, cz, rx, rz } = world.poolInfo;
+    const dx = (S.pos.x - cx) / (rx + 0.45);
+    const dz = (S.pos.z - cz) / (rz + 0.45);
+    audio.updatePool(Math.hypot(dx, dz));
   }
   refreshAction();
   refreshCaption(now);
@@ -2807,10 +2872,10 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b35';
+window.__build = 'b36';
 window.__courtyard = {
-  build: 'b35', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
-  setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName,
+  build: 'b36', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName, setHelp,
   makeNameTag, attachNameTag, myName, myNameIndex, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
   cast, presencePose, startSharing, setLiveBadge, liveOnline: () => liveOnline,
   updateParikrama, exchangeNamaste, petalBurst, syncPondLamps, setLampBadge, startJourney, setHideOthers,

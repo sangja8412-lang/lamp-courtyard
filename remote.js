@@ -1,5 +1,5 @@
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b35';
-import { ACT } from './live.js?v=b35';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b36';
+import { ACT } from './live.js?v=b36';
 
 /* ------------------------------------------------------------------ *
  *  Lamp Courtyard — the other visitors

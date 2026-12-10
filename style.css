@@ -276,19 +276,54 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
   left: calc(env(safe-area-inset-left, 0px) + 14px);
   right: calc(env(safe-area-inset-right, 0px) + 14px);
   bottom: calc(env(safe-area-inset-bottom, 0px) + 208px);
+  /* b36: on a phone the guide is taller than the space between the top bar and
+     the dial, and it used to run up through the `?` button that opened it. It
+     now stops under the top bar and scrolls inside, with its own close button. */
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 268px);
   max-width: 420px;
   margin: 0 auto;
-  padding: 16px 18px;
+  padding: 12px 16px 14px;
   border-radius: 18px;
   border: 1px solid rgba(240, 196, 129, 0.26);
-  background: rgba(22, 17, 33, 0.88);
+  background: rgba(22, 17, 33, 0.92);
   backdrop-filter: blur(10px);
   box-shadow: 0 16px 40px rgba(6, 4, 12, 0.5);
   pointer-events: auto;
+  display: flex;
+  flex-direction: column;
   opacity: 0; transform: translateY(10px) scale(0.98);
   transition: opacity 0.25s, transform 0.25s;
   visibility: hidden;
 }
+.help-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.help-close {
+  flex: none;
+  width: 32px; height: 32px; margin: -4px -6px 0 0;
+  border-radius: 50%;
+  border: 1px solid rgba(240, 196, 129, 0.28);
+  background: rgba(24, 19, 36, 0.6);
+  color: #f3dfc2;
+  display: grid; place-items: center;
+  padding: 0;
+  pointer-events: auto;
+}
+.help-close svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; fill: none; }
+.help-close:active, .help-close:hover { background: rgba(240, 196, 129, 0.18); }
+.help-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  min-height: 0;
+  padding-right: 2px;
+}
+.help-scrim {
+  position: fixed; inset: 0;
+  background: rgba(8, 5, 14, 0.38);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.25s, visibility 0.25s;
+}
+.help-scrim.open { opacity: 1; visibility: visible; pointer-events: auto; }
 .help.open { opacity: 1; transform: none; visibility: visible; }
 .help h2 { margin: 0 0 8px; font: 600 16px/1.3 Georgia, serif; color: #ffe7c3; }
 .help p { margin: 0 0 10px; font-size: 13.5px; color: #e5d2b8; }
@@ -385,8 +420,8 @@ dialog#pause button {
   .act { width: 66px; height: 66px; }
   .mini { width: 46px; height: 46px; }
   .icon.cam { width: 38px; height: 38px; }
-  .help { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
+  .help { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 196px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .caption, .help, .start, .loading { transition: none; }
+  .caption, .help, .help-scrim, .start, .loading { transition: none; }
 }

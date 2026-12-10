@@ -89,6 +89,250 @@ function lathe(profile, segments, material, { x = 0, y = 0, z = 0, shadow = true
   return m;
 }
 
+/* ----------------------------- carved reliefs ----------------------------- *
+ *  b36 — the sandstone walls carry their ornament as pictures now. Each kind is
+ *  drawn once into a 256² canvas in the same warm stone as the wall, raised
+ *  with a shadow (and the same canvas is used as a bump map), so a niche reads
+ *  as a carving at a fraction of the draw calls a mesh figure would cost.
+ * ------------------------------------------------------------------------- */
+function reliefCanvas(kind) {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const g = c.getContext('2d');
+
+  // the slab the carving is cut from
+  const grad = g.createLinearGradient(0, 0, 0, S);
+  grad.addColorStop(0, '#dcb18a');
+  grad.addColorStop(0.5, '#d0a178');
+  grad.addColorStop(1, '#bf8d66');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 1100; i += 1) {
+    const x = Math.random() * S;
+    const y = Math.random() * S;
+    g.fillStyle = Math.random() < 0.5
+      ? `rgba(255,238,214,${0.03 + Math.random() * 0.05})`
+      : `rgba(92,58,36,${0.03 + Math.random() * 0.06})`;
+    g.fillRect(x, y, 1 + Math.random() * 3, 1 + Math.random() * 2);
+  }
+
+  const RAISED = '#ecc9a4';
+  const DEEP = '#a9774f';
+  const cx = S / 2;
+
+  // A raised shape is drawn twice: first nudged down-right in a dark stone, so
+  // the slab reads as cut away around it, then in the lit stone on top.
+  const raised = (draw, { dy = 3, color = RAISED, shadow = 'rgba(86,52,32,0.42)' } = {}) => {
+    g.save();
+    g.translate(dy * 0.8, dy);
+    g.fillStyle = shadow;
+    draw();
+    g.restore();
+    g.save();
+    g.fillStyle = color;
+    draw();
+    g.restore();
+  };
+  const grooveRing = (r, w = 3) => {
+    g.save();
+    g.strokeStyle = DEEP;
+    g.lineWidth = w;
+    g.beginPath();
+    g.arc(cx, S / 2, r, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+  };
+
+  if (kind === 'lotus') {
+    grooveRing(104, 4);
+    grooveRing(86, 2);
+    for (let ring = 0; ring < 2; ring += 1) {
+      const n = ring ? 8 : 6;
+      for (let i = 0; i < n; i += 1) {
+        const a = (i / n) * Math.PI * 2 + ring * 0.4;
+        const rr = 44 + ring * 26;
+        g.save();
+        g.translate(cx + Math.cos(a) * rr, S / 2 + Math.sin(a) * rr);
+        g.rotate(a + Math.PI / 2);
+        raised(() => {
+          g.beginPath();
+          g.ellipse(0, 0, 15, 30, 0, 0, Math.PI * 2);
+          g.fill();
+        }, { dy: 2 });
+        g.restore();
+      }
+    }
+    raised(() => { g.beginPath(); g.arc(cx, S / 2, 28, 0, Math.PI * 2); g.fill(); });
+    g.fillStyle = DEEP;
+    g.beginPath();
+    g.arc(cx, S / 2, 13, 0, Math.PI * 2);
+    g.fill();
+  } else if (kind === 'diya') {
+    // a standing clay lamp with a flame, on a lotus foot
+    raised(() => {
+      g.beginPath();
+      g.ellipse(cx, 186, 54, 16, 0, 0, Math.PI * 2);
+      g.fill();
+    });
+    raised(() => {
+      g.beginPath();
+      g.moveTo(cx - 54, 132);
+      g.quadraticCurveTo(cx, 192, cx + 54, 132);
+      g.quadraticCurveTo(cx + 30, 124, cx, 124);
+      g.quadraticCurveTo(cx - 30, 124, cx - 54, 132);
+      g.closePath();
+      g.fill();
+    });
+    raised(() => {
+      g.beginPath();
+      g.moveTo(cx, 46);
+      g.bezierCurveTo(cx + 30, 84, cx + 26, 112, cx, 120);
+      g.bezierCurveTo(cx - 26, 112, cx - 30, 84, cx, 46);
+      g.fill();
+    }, { dy: 2, color: '#f7d7a2' });
+    g.save();
+    g.strokeStyle = DEEP;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(cx, 74);
+    g.bezierCurveTo(cx + 12, 92, cx + 10, 108, cx, 112);
+    g.stroke();
+    g.restore();
+  } else if (kind === 'mandala') {
+    grooveRing(108, 4);
+    grooveRing(84, 3);
+    grooveRing(54, 2);
+    for (let i = 0; i < 16; i += 1) {
+      const a = (i / 16) * Math.PI * 2;
+      const r = i % 2 ? 96 : 70;
+      g.save();
+      g.translate(cx + Math.cos(a) * r, S / 2 + Math.sin(a) * r);
+      g.rotate(a);
+      raised(() => {
+        g.beginPath();
+        g.ellipse(0, 0, 14, 6, 0, 0, Math.PI * 2);
+        g.fill();
+      }, { dy: 2 });
+      g.restore();
+    }
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      g.save();
+      g.translate(cx, S / 2);
+      g.rotate(a);
+      raised(() => {
+        g.beginPath();
+        g.rect(-3, -52, 6, 30);
+        g.fill();
+      }, { dy: 1 });
+      g.restore();
+    }
+    raised(() => { g.beginPath(); g.arc(cx, S / 2, 22, 0, Math.PI * 2); g.fill(); });
+    g.fillStyle = DEEP;
+    g.beginPath();
+    g.arc(cx, S / 2, 9, 0, Math.PI * 2);
+    g.fill();
+  } else if (kind === 'meditator') {
+    // a seated figure: lotus pedestal, crossed legs, joined palms, halo
+    raised(() => {
+      g.beginPath();
+      g.ellipse(cx, 194, 70, 15, 0, 0, Math.PI * 2);
+      g.fill();
+    });
+    raised(() => {
+      g.beginPath();
+      g.ellipse(cx, 164, 56, 24, 0, 0, Math.PI * 2);
+      g.fill();
+    });
+    raised(() => {
+      g.beginPath();
+      g.moveTo(cx - 34, 156);
+      g.quadraticCurveTo(cx - 30, 94, cx - 16, 88);
+      g.quadraticCurveTo(cx, 82, cx + 16, 88);
+      g.quadraticCurveTo(cx + 30, 94, cx + 34, 156);
+      g.closePath();
+      g.fill();
+    });
+    raised(() => { g.beginPath(); g.arc(cx, 64, 22, 0, Math.PI * 2); g.fill(); });
+    g.save();
+    g.strokeStyle = DEEP;
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(cx, 64, 36, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = 'rgba(255,226,170,0.65)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(cx, 64, 37, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+    g.save();
+    g.strokeStyle = RAISED;
+    g.lineWidth = 8;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(cx, 102);
+    g.lineTo(cx, 128);
+    g.stroke();
+    g.restore();
+  } else if (kind === 'kalash') {
+    raised(() => {
+      g.beginPath();
+      g.moveTo(cx, 198);
+      g.bezierCurveTo(cx - 62, 192, cx - 66, 122, cx - 28, 110);
+      g.bezierCurveTo(cx - 12, 106, cx + 12, 106, cx + 28, 110);
+      g.bezierCurveTo(cx + 66, 122, cx + 62, 192, cx, 198);
+      g.closePath();
+      g.fill();
+    });
+    raised(() => {
+      g.beginPath();
+      g.ellipse(cx, 106, 30, 9, 0, 0, Math.PI * 2);
+      g.fill();
+    });
+    for (let i = 0; i < 5; i += 1) {
+      const a = -Math.PI / 2 + (i - 2) * 0.46;
+      g.save();
+      g.translate(cx, 104);
+      g.rotate(a + Math.PI / 2);
+      raised(() => {
+        g.beginPath();
+        g.ellipse(0, -26, 10, 30, 0, 0, Math.PI * 2);
+        g.fill();
+      }, { dy: 2 });
+      g.restore();
+    }
+    raised(() => { g.beginPath(); g.arc(cx, 66, 20, 0, Math.PI * 2); g.fill(); });
+  } else {
+    // a shallow trefoil arch for the larger wall panels
+    raised(() => {
+      g.beginPath();
+      g.moveTo(cx - 76, 208);
+      g.lineTo(cx - 76, 122);
+      g.quadraticCurveTo(cx - 76, 66, cx - 28, 54);
+      g.quadraticCurveTo(cx, 48, cx + 28, 54);
+      g.quadraticCurveTo(cx + 76, 66, cx + 76, 122);
+      g.lineTo(cx + 76, 208);
+      g.closePath();
+      g.fill();
+    }, { dy: 4 });
+    g.fillStyle = 'rgba(120,80,52,0.55)';
+    g.fillRect(cx - 58, 96, 116, 118);
+  }
+
+  // a darker edge, so the panel reads as a cut block of stone
+  g.strokeStyle = 'rgba(80,48,28,0.5)';
+  g.lineWidth = 6;
+  g.strokeRect(3, 3, S - 6, S - 6);
+  g.strokeStyle = 'rgba(255,236,208,0.18)';
+  g.lineWidth = 2;
+  g.strokeRect(9, 9, S - 18, S - 18);
+  return c;
+}
+
+
 /** A slightly irregular rock: an icosahedron pushed around by noise. */
 function rockGeometry(radius = 1, detail = 1, seed = 3) {
   const geo = new THREE.IcosahedronGeometry(radius, detail);
@@ -230,7 +474,17 @@ export function buildWorld(scene, T, renderer) {
   // every walkway collider drag the camera in, so standing beside the roof rail
   // or on the stair pulled the view into the back of her head.
   const circle = (x, z, r, top = 99, base = 0, opts) => world.colliders.circles.push({ x, z, r, top, base, ...opts });
-  const rect = (minX, maxX, minZ, maxZ, top = 99, base = 0, opts) => world.colliders.rects.push({ minX, maxX, minZ, maxZ, top, base, ...opts });
+  // b36: a rect written as `sx * a, sx * b` inverts on the negative side of the
+  // axis (minX > maxX), and an inverted rect blocks nothing at all — the west
+  // walk's low parapet was the one wall in the courtyard a visitor could walk
+  // straight through. Normalising here means no call site can build a rect that
+  // quietly stops working when its side flips; a genuinely empty rect (zero
+  // width or depth) is still a line nobody can stand on, not an obstacle.
+  const rect = (ax, bx, az, bz, top = 99, base = 0, opts) => world.colliders.rects.push({
+    minX: Math.min(ax, bx), maxX: Math.max(ax, bx),
+    minZ: Math.min(az, bz), maxZ: Math.max(az, bz),
+    top, base, ...opts,
+  });
 
   // A footprint for something that stands turned on the spot. The nav only knows
   // axis-aligned rects, so a bench turned a quarter turn must swap its sides —
@@ -313,6 +567,23 @@ export function buildWorld(scene, T, renderer) {
     hyacinth: std({ color: 0x7a5ba8, roughness: 0.8 }),
     rock: std({ map: repeat(T.rock, 2, 2), color: 0xb9a394, roughness: 1 }),
     terra: std({ color: 0xa9603f, roughness: 0.95 }),
+  };
+
+  // b36 — the carved pictures. One canvas per motif, used as both the colour of
+  // a panel and its bump map, so a niche reads as sandstone carved in relief
+  // without a single extra draw call per blossom.
+  const reliefMat = {};
+  const reliefMaterial = (kind) => {
+    if (!reliefMat[kind]) {
+      const canvas = reliefCanvas(kind);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      reliefMat[kind] = std({
+        map: tex, bumpMap: tex, bumpScale: 0.07, color: 0xeccdac, roughness: 0.9, metalness: 0.01,
+      });
+    }
+    return reliefMat[kind];
   };
 
   /* --------------------------------- sky ---------------------------------- */
@@ -1253,7 +1524,11 @@ export function buildWorld(scene, T, renderer) {
       wall.castShadow = true;
       wall.receiveShadow = true;
       courtyard.add(wall);
-      rect(sx * (COL_X + 1.9), sx * (COL_X + 2.2), -17.0, -1.1, 1.1);
+      // b36: the parapet stands on the drawn wall's own footprint (x ± (COL_X +
+      // 1.88 … 2.22)), so the body is stopped where the stone is and not 0.3 m
+      // short of it. The rect is handed over un-ordered; `rect` sorts it.
+      const wallX0 = sx * (COL_X + 1.88), wallX1 = sx * (COL_X + 2.22);
+      rect(wallX0, wallX1, -17.0, -1.1, 1.1);
       for (let i = 0; i < 5; i += 1) {
         const z = -15.0 + i * 3.1;
         const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.42, 5), M.bronze);
@@ -1380,6 +1655,11 @@ export function buildWorld(scene, T, renderer) {
     }
 
     // ---- side walls: carved inside and out ----
+    const WALL_RELIEFS = ['lotus', 'diya', 'mandala', 'meditator', 'kalash'];
+    const sills = [];
+    const bosses = [];
+    const arches = [];
+    let nicheNo = 0;
     for (const sx of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.9, HALL_BACK - HALL_FRONT), M.plasterWall);
       wall.position.set(sx * WALL_X, P + 1.45, HALL_MID);
@@ -1388,33 +1668,34 @@ export function buildWorld(scene, T, renderer) {
       temple.add(wall);
       rect(sx * WALL_X - 0.24, sx * WALL_X + 0.24, HALL_FRONT, HALL_BACK, 4.4);
       // pilasters and carved niches on the outside face, facing the side walk
+      // b36: eight niches a side, each with its own carved picture — a lotus
+      // medallion, a standing diya, a mandala, a seated figure with a halo and
+      // a kalash — cycling so no two neighbours match and the two walls differ.
+      // A carved sill and a gold boss are shared instanced meshes (two draw
+      // calls for the whole colonnade).
       for (let z = HALL_FRONT + 0.95; z < HALL_BACK - 0.4; z += 2.35) {
         const pil = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.5, 0.5), M.carved);
         pil.position.set(sx * (WALL_X + 0.28), P + 1.25, z);
         pil.castShadow = true;
         temple.add(pil);
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 0.92), M.carvedDeep);
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.25, 0.92), M.carved);
         panel.position.set(sx * (WALL_X + 0.24), P + 1.35, z + 1.05);
         temple.add(panel);
-        const inner = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.74), M.carved);
+        const kind = WALL_RELIEFS[(nicheNo + (sx > 0 ? 2 : 0)) % WALL_RELIEFS.length];
+        nicheNo += 1;
+        const inner = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.05, 0.74), reliefMaterial(kind));
         inner.position.set(sx * (WALL_X + 0.28), P + 1.35, z + 1.05);
         temple.add(inner);
-        // a small carved figure in the niche: a seated guardian silhouette
-        const fig = new THREE.Group();
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.13, 0.5, 8), M.carvedDeep);
-        body.position.y = 0.25;
-        fig.add(body);
-        const headf = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), M.carvedDeep);
-        headf.position.y = 0.56;
-        fig.add(headf);
-        const arms = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.07), M.carvedDeep);
-        arms.position.y = 0.42;
-        fig.add(arms);
-        fig.position.set(sx * (WALL_X + 0.31), P + 1.0, z + 1.05);
-        fig.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
-        temple.add(fig);
+        // a carved sill under the panel, a brass boss over it and a small
+        // kudu arch crowning the niche
+        sills.push({ x: sx * (WALL_X + 0.3), y: P + 0.72, z: z + 1.05 });
+        bosses.push({ x: sx * (WALL_X + 0.32), y: P + 2.02, z: z + 1.05 });
+        arches.push({ x: sx * (WALL_X + 0.32), y: P + 1.99, z: z + 1.05, ry: sx > 0 ? -Math.PI / 2 : Math.PI / 2 });
       }
     }
+    temple.add(instanced(new THREE.BoxGeometry(0.12, 0.07, 0.86), M.carved, sills, { cast: false }));
+    temple.add(instanced(new THREE.SphereGeometry(0.055, 8, 6), M.gold, bosses, { cast: false }));
+    temple.add(instanced(new THREE.TorusGeometry(0.46, 0.05, 6, 16, Math.PI), M.carved, arches, { cast: false }));
 
     // ---- front wall either side of the entry, with a stepped parapet ----
     for (const sx of [-1, 1]) {
@@ -1442,6 +1723,93 @@ export function buildWorld(scene, T, renderer) {
     rear.receiveShadow = true;
     temple.add(rear);
     rect(-WALL_X - 0.4, WALL_X + 0.4, HALL_BACK - 0.2, HALL_BACK + 0.4, 4.6);
+
+    // b36 — the rear wall faces the hill terrace, and from the bench it was a
+    // wide blank of plaster. It now has a bottom and a top (a carved plinth and
+    // a cornice with dentils), corner pilasters, and three niches of its own,
+    // each with a relief picture and a brass lamp on a shelf beneath it — the
+    // light the terrace looks back at. A vine has found the west corner.
+    {
+      const wallFace = HALL_BACK + 0.35;      // the plaster's outward face
+      const backW = PLINTH_W - 1.0;
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(backW + 0.4, 0.3, 0.2), M.carved);
+      base.position.set(0, P + 0.15, wallFace - 0.06);
+      base.receiveShadow = true;
+      temple.add(base);
+
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(backW + 0.4, 0.16, 0.24), M.carved);
+      cornice.position.set(0, P + 2.78, wallFace - 0.06);
+      cornice.castShadow = true;
+      cornice.receiveShadow = true;
+      temple.add(cornice);
+
+      // dentils under the cornice
+      const dentils = [];
+      for (let x = -5.9; x <= 5.91; x += 0.46) dentils.push({ x, y: P + 2.64, z: wallFace + 0.02 });
+      temple.add(instanced(new THREE.BoxGeometry(0.14, 0.14, 0.12), M.carvedDeep, dentils, { cast: false }));
+
+      // corner pilasters
+      const piers = [];
+      const pierCaps = [];
+      for (const sx of [-1, 1]) {
+        piers.push({ x: sx * (backW / 2 - 0.05), y: P + 1.4, z: wallFace - 0.02 });
+        pierCaps.push({ x: sx * (backW / 2 - 0.05), y: P + 2.62, z: wallFace - 0.02 });
+      }
+      temple.add(instanced(new THREE.BoxGeometry(0.3, 2.5, 0.16), M.carved, piers));
+      temple.add(instanced(new THREE.BoxGeometry(0.42, 0.12, 0.2), M.carvedDeep, pierCaps));
+
+      // three niches: a carved frame, a relief panel, a shelf and its lamp
+      const NICHE_Y = P + 1.72;
+      const frames = [];
+      const shelves = [];
+      const lamps = [];
+      const flames = [];
+      const lintels = [];
+      const kinds = ['lotus', 'meditator', 'diya'];
+      [-3.9, 0, 3.9].forEach((nx, i) => {
+        frames.push({ x: nx, y: NICHE_Y, z: wallFace + 0.05 });
+        lintels.push({ x: nx, y: NICHE_Y + 0.71, z: wallFace + 0.03 });
+        const inner = new THREE.Mesh(new THREE.BoxGeometry(1.46, 1.14, 0.05), reliefMaterial(kinds[i]));
+        inner.position.set(nx, NICHE_Y, wallFace + 0.09);
+        temple.add(inner);
+        shelves.push({ x: nx, y: NICHE_Y - 0.68, z: wallFace + 0.12 });
+        lamps.push({ x: nx, y: NICHE_Y - 0.58, z: wallFace + 0.14 });
+        flames.push({ x: nx, y: NICHE_Y - 0.4, z: wallFace + 0.14 });
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: T.glow, color: 0xffb066, transparent: true, opacity: 0.55,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+        halo.position.set(nx, NICHE_Y - 0.36, wallFace + 0.2);
+        halo.scale.setScalar(0.85);
+        temple.add(halo);
+        world.lamps.push({ x: nx, y: NICHE_Y - 0.36, z: wallFace + 0.2, color: 0xffb266, size: 0.8 });
+      });
+      temple.add(instanced(new THREE.BoxGeometry(1.66, 1.34, 0.1), M.carved, frames));
+      temple.add(instanced(new THREE.BoxGeometry(1.86, 0.09, 0.16), M.carvedDeep, lintels, { cast: false }));
+      temple.add(instanced(new THREE.BoxGeometry(0.92, 0.07, 0.3), M.carved, shelves, { cast: false }));
+      temple.add(instanced(new THREE.CylinderGeometry(0.11, 0.16, 0.12, 12), M.terra, lamps, { cast: false }));
+      temple.add(instanced(new THREE.ConeGeometry(0.05, 0.14, 7), M.flame, flames, { cast: false }));
+
+      // a vine on the west corner: a stem and a scatter of leaves
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 2.3, 6), M.leafDark);
+      stem.position.set(-backW / 2 + 0.24, P + 1.5, wallFace + 0.04);
+      stem.rotation.z = 0.06;
+      temple.add(stem);
+      const leaves = [];
+      for (let i = 0; i < 26; i += 1) {
+        const t = i / 26;
+        leaves.push({
+          x: -backW / 2 + 0.24 + Math.sin(t * 7.2) * 0.26 + (Math.random() - 0.5) * 0.18,
+          y: P + 0.5 + t * 2.2,
+          z: wallFace + 0.06 + Math.sin(t * 5.1) * 0.03,
+          s: 0.5 + Math.random() * 0.5,
+          ry: Math.random() * 6.28,
+          rz: (Math.random() - 0.5) * 1.2,
+        });
+      }
+      temple.add(instanced(blobGeometry(0.085, 77), M.leafLight, leaves, { cast: false }));
+    }
 
     // ---- front facade: two heavy pillars, a carved lintel, a stepped parapet ----
     for (const sx of [-1, 1]) {
@@ -5489,7 +5857,11 @@ export function buildWorld(scene, T, renderer) {
     },
 
     /* ---- hill terrace ---- */
-    terrace: { action: 'terrace', stand: { x: 0, z: 18.2 }, look: { x: 0, z: 26, y: 2.0 }, radius: 2.0 },
+    // b36: the pause used to stand at (0, 18.2) — dead in front of the terrace
+    // bench — so standing at the bench offered `Pause at the terrace` first and
+    // the seat was never reached. The pause now stands a little west of the
+    // bench, at the rail, and the bench keeps its own front step.
+    terrace: { action: 'terrace', stand: { x: -3.4, z: 19.3 }, look: { x: -3.4, z: 26, y: 2.0 }, radius: 2.0 },
     hillseat: {
       action: 'sit', label: 'Sit on the hill seat',
       stand: { x: -5.2, z: 15.45 }, look: { x: -5.2, z: 23, y: 2.7 }, radius: 1.8,
@@ -5497,7 +5869,7 @@ export function buildWorld(scene, T, renderer) {
     },
     seatTerr: {
       action: 'sit', label: 'Sit on the terrace bench',
-      stand: { x: 1.8, z: 19.0 }, look: { x: 0, z: 19.0, y: 0.9 }, radius: 1.5,
+      stand: { x: 0, z: 18.2 }, look: { x: 0, z: 19.0, y: 0.9 }, radius: 1.6,
       seat: { x: 0, z: 19.0, y: 1.79, yaw: 0, camYaw: 0, spot: 'bench' },
     },
     wave: { action: 'wave', stand: { x: 2.4, z: 18.5 }, look: { x: 2.4, z: 30, y: 3.2 }, radius: 1.9 },
