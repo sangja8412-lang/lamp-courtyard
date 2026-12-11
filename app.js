@@ -1,10 +1,10 @@
-import * as THREE from './three.module.js?v=b36';
-import { createTextures } from './textures.js?v=b36';
-import { buildWorld, ROOF } from './world.js?v=b36';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b36';
-import { AudioEngine } from './audio.js?v=b36';
-import { CourtyardLive, VISITOR_NAMES, nameFromIndex } from './live.js?v=b36';
-import { CourtyardCast } from './remote.js?v=b36';
+import * as THREE from './three.module.js?v=b37';
+import { createTextures } from './textures.js?v=b37';
+import { buildWorld, ROOF } from './world.js?v=b37';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b37';
+import { AudioEngine } from './audio.js?v=b37';
+import { CourtyardLive, VISITOR_NAMES, nameFromIndex } from './live.js?v=b37';
+import { CourtyardCast } from './remote.js?v=b37';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -1758,11 +1758,21 @@ function moveBy(dt) {
   } else {
     S.speed01 *= Math.max(0, 1 - dt * 6);
   }
-  // while walking, the camera drifts behind the character if the player is not dragging
-  if (S.speed01 > 0.35 && performance.now() - S.lastDrag > 1400 && !input.look) {
-    let diff = ((S.yaw - S.camYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-    S.camYaw += diff * Math.min(1, dt * 1.1);
-  }
+  // b37: the walk no longer turns the view.
+  //
+  // Until b36 the camera eased in behind her whenever she was walking and the
+  // player had not dragged for 1.4 s. The stick moves her *relative to the
+  // camera*, so any turn of the camera also turns the meaning of the stick: push
+  // it sideways and she sets off at ninety degrees, the camera follows her back,
+  // the same sideways push now points somewhere new, and she curves — a 1.5 m
+  // circle round the rangoli that never left the medallion, however long the
+  // stick was held (measured: 4 s at three o'clock swung the view 5.6 rad and
+  // came back to where it started). On a phone this read as "the middle of the
+  // courtyard is a trap".
+  //
+  // The view now only turns where the visitor turns it — a drag on the scene, a
+  // pinch, or the compass button behind her back — and a walk in any direction
+  // is a straight line in the world she started it in.
   return wasWalking;
 }
 
@@ -2872,9 +2882,9 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b36';
+window.__build = 'b37';
 window.__courtyard = {
-  build: 'b36', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b37', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName, setHelp,
   makeNameTag, attachNameTag, myName, myNameIndex, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
   cast, presencePose, startSharing, setLiveBadge, liveOnline: () => liveOnline,

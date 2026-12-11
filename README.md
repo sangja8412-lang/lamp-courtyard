@@ -596,3 +596,31 @@ brings music:
   RMS −32.8 dBFS (peak −22.6), hall −33.9, pool −36.0, and the bell moment peaks at
   −13.7. Draw cost of all the new carving: 1,118 → 1,126 calls and 138.9k → 145.6k
   triangles (b35 → b36, same camera), so nothing here costs a frame.
+
+## The middle of the courtyard was a trap (b37)
+
+The user's recording from the phone (2026-12-11 16:18, TestFlight `1.0 (7)`) shows her
+standing on the rangoli, the stick pushed to the side, and the whole courtyard swinging
+round her: nine seconds of walking and not one step out of the medallion.
+
+The cause was the walk camera, not the ground. `moveBy()` eased `camYaw` in behind her
+yaw whenever she had been walking for a moment and the player had not dragged for 1.4 s
+(`S.camYaw += diff * dt * 1.1`). The stick moves her *relative to the camera*, so each
+degree the camera turned also turned the meaning of the stick: push it sideways and she
+sets off at ninety degrees, the camera swings in behind her, the same sideways push now
+points somewhere new, and she curves. Held for 1.6 s from the middle of the rangoli, the
+eight directions used to cover 1.38 m to 3.57 m — a spread of 2.19 m in the same time —
+and 4 s of three o'clock swung the view 5.59 rad and brought her back to where she
+started (`tools/b37_cam.py`).
+
+The follow is gone. The view now turns only where the visitor turns it — a drag on the
+scene, a pinch, or the compass button (which still puts it back behind her back) — and a
+walk in any direction is a straight line in the world it started in. Measured again from
+the same spot: all eight directions 3.57 m, spread 0.00 (`tools/b37_stick8.py`), and the
+worst sideways walk now crosses the forecourt to the lantern post at `x = −6.63` instead
+of circling (`shots/b37/`). Nothing else about the camera is touched: the shoulder step,
+the wall swing, the pool look-over and the flight slot all run as in b36.
+
+The ground round the medallion was never at fault — `world.blocked()` is clear at body
+radius on every ring out to 4 m in eight spokes, and the first stone it meets is the
+lantern post at 4.5 m.
