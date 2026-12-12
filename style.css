@@ -170,6 +170,53 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
 .solo-btn.on { background: rgba(240, 196, 129, 0.26); border-color: rgba(240, 196, 129, 0.55); }
 .solo-btn.on .eye { opacity: 0.45; }
 
+/* b38 — 「A quiet round」: one quiet line under the place name. No numbers, no
+   score, no badge — just which step it is on and a way to set it down. */
+.round {
+  display: none;
+  align-self: stretch;
+  align-items: center;
+  gap: 10px;
+  margin-top: 9px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(240, 196, 129, 0.22);
+  background: rgba(22, 17, 33, 0.62);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+  max-width: 100%;
+}
+.round.on { display: flex; }
+@media (min-width: 700px) { .round { max-width: 470px; } }
+.round-flame {
+  flex: none; width: 7px; height: 7px; border-radius: 50%;
+  background: #ffc47a;
+  box-shadow: 0 0 8px rgba(255, 178, 92, 0.85);
+}
+.round-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.round-text b {
+  font: 600 12.5px/1.25 Georgia, serif;
+  letter-spacing: 0.04em;
+  color: #ffe3b8;
+}
+.round-text span {
+  font: 400 11.5px/1.35 Georgia, serif;
+  color: #cdb79c;
+}
+.round-end {
+  flex: none;
+  appearance: none;
+  border: 1px solid rgba(240, 196, 129, 0.3);
+  border-radius: 999px;
+  background: rgba(240, 196, 129, 0.1);
+  color: #f3ddbe;
+  padding: 8px 11px;
+  font: 500 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  touch-action: manipulation;
+}
+.round-end:active { background: rgba(240, 196, 129, 0.24); }
+
 .caption {
   margin-top: auto;
   align-self: center;
@@ -339,6 +386,44 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
   margin-bottom: 10px;
 }
 .help .things b { color: #ffd9a4; }
+/* b38 — the round explained where a map belongs: the guide and the start card
+   are the only places `1 · 2 · 3` are printed. */
+.round-guide {
+  margin: 0 0 12px;
+  padding: 10px 12px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(240, 196, 129, 0.14);
+  background: rgba(240, 196, 129, 0.05);
+}
+.round-guide h3 {
+  margin: 0 0 7px;
+  font: 600 13px/1.3 Georgia, serif;
+  letter-spacing: 0.03em;
+  color: #ffe3b8;
+}
+.round-guide ol { margin: 0 0 7px; padding: 0; list-style: none; counter-reset: qr; }
+.round-guide li {
+  counter-increment: qr;
+  position: relative;
+  margin: 0 0 6px;
+  padding-left: 24px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #ddc9ae;
+}
+.round-guide li::before {
+  content: counter(qr);
+  position: absolute;
+  left: 0; top: 1px;
+  width: 17px; height: 17px;
+  border-radius: 50%;
+  border: 1px solid rgba(240, 196, 129, 0.42);
+  background: rgba(240, 196, 129, 0.1);
+  display: grid; place-items: center;
+  font: 600 10px/1 system-ui, sans-serif;
+  color: #ffd9a4;
+}
+.round-guide p { margin: 0; font-size: 11.5px; line-height: 1.5; color: #a99686; }
 
 .start {
   position: fixed; inset: 0;
@@ -376,6 +461,39 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; }
   cursor: pointer;
 }
 #begin:active { transform: scale(0.97); }
+.quiet-round {
+  margin: 0 0 24px;
+  padding: 12px 14px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(240, 196, 129, 0.16);
+  background: rgba(240, 196, 129, 0.06);
+}
+.qr-title {
+  margin: 0 0 8px;
+  font: 600 12px/1.2 Georgia, serif;
+  letter-spacing: 0.07em;
+  color: #ffe3b8;
+}
+.qr-title span { color: rgba(226, 203, 174, 0.7); font-weight: 500; }
+.qr-steps {
+  margin: 0 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+}
+.qr-steps span { display: inline-flex; align-items: center; gap: 6px; font: 400 12px/1.2 Georgia, serif; color: #e3cfb3; }
+.qr-steps i {
+  font-style: normal;
+  width: 17px; height: 17px;
+  border-radius: 50%;
+  border: 1px solid rgba(240, 196, 129, 0.4);
+  display: inline-grid; place-items: center;
+  font: 600 10px/1 system-ui, sans-serif;
+  color: #ffd9a4;
+}
+.qr-note { margin: 0; font: 400 11px/1.4 system-ui, sans-serif; color: rgba(226, 203, 174, 0.55); }
+
 .start-hint { margin: 20px 0 0; font-size: 11.5px; color: rgba(226, 203, 174, 0.62); letter-spacing: 0.02em; }
 
 .loading {
@@ -415,6 +533,7 @@ dialog#pause button {
   .controls { padding-bottom: 6px; }
 }
 @media (max-height: 620px) {
+  .round-text span { display: none; }
   .pad { width: 96px; height: 96px; }
   .knob { width: 42px; height: 42px; }
   .act { width: 66px; height: 66px; }
@@ -425,3 +544,5 @@ dialog#pause button {
 @media (prefers-reduced-motion: reduce) {
   .caption, .help, .help-scrim, .start, .loading { transition: none; }
 }
+/* b38 — the round never animates, so with motion reduced (or sound off) the
+   words and the lamp's glow still carry the whole path. */

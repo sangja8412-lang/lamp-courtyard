@@ -1,10 +1,10 @@
-import * as THREE from './three.module.js?v=b37';
-import { createTextures } from './textures.js?v=b37';
-import { buildWorld, ROOF } from './world.js?v=b37';
-import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b37';
-import { AudioEngine } from './audio.js?v=b37';
-import { CourtyardLive, VISITOR_NAMES, nameFromIndex } from './live.js?v=b37';
-import { CourtyardCast } from './remote.js?v=b37';
+import * as THREE from './three.module.js?v=b38';
+import { createTextures } from './textures.js?v=b38';
+import { buildWorld, ROOF } from './world.js?v=b38';
+import { createVisitor, VISITOR_METRICS } from './visitor.js?v=b38';
+import { AudioEngine } from './audio.js?v=b38';
+import { CourtyardLive, VISITOR_NAMES, nameFromIndex } from './live.js?v=b38';
+import { CourtyardCast } from './remote.js?v=b38';
 
 /* ------------------------------------------------------------------------- *
  *  Lamp Courtyard — app shell: renderer, third-person camera, touch controls,
@@ -2388,6 +2388,7 @@ function updateAct(dt) {
         : (stId === 'lamp'
           ? 'The shrine wakes one flame at a time.'
           : 'Flames climb the brass stand.'));
+      roundLit();
     });
   } else if (id === 'lampOut') {
     at(0.5, () => {
@@ -2427,6 +2428,7 @@ function updateAct(dt) {
       syncPondLamps(lastPeers);
       audio.floatLamp();
       showCaption('A clay lamp drifts out across the pool.');
+      roundLit();
     });
   } else if (id === 'ribbon') {
     at(0.85, () => {
@@ -2458,9 +2460,12 @@ function updateAct(dt) {
     S.act = null;
     if (id === 'lamp' && st && st.id === 'lamp' && !S.sitHintShown) {
       S.sitHintShown = true;
+      // b38: a modal here was exactly the “one dialog after another” the quiet
+      // round set out to avoid; during the round the HUD line already invites the
+      // sitting, and outside it one caption says the same thing without a lid.
       setTimeout(() => {
-        if (!dialog.open && S.started) {
-          openPause('Sit with the lamps', 'Warm light climbs the carved pillars. Take a breath before you go on.');
+        if (!dialog.open && S.started && !round.step) {
+          showCaption('Sit with the lamps — a mat, the floor underfoot, or the small sit button.');
         }
       }, 900);
     }
@@ -2555,6 +2560,181 @@ function refreshCaption(now) {
     captionEl.classList.remove('show');
     S.captionUntil = 0;
   }
+}
+
+/* ------------------------------ a quiet round ----------------------------- */
+
+// b38 — "A quiet round": light a lamp, sit and listen, stroll the courtyard.
+// Two or three minutes, and none of it required.
+//
+// Two values only are kept — the step and when it began — so leaving in the
+// middle is a pause, not a failure: within half an hour the round carries on
+// quietly where it stood, and after that the courtyard lets go of it without a
+// word. Nothing is scored, counted or badged; the numbers `1·2·3` are printed
+// only in the start card and in the guide under `?`, never in this HUD line.
+const ROUND_KEY = 'lamp-courtyard-quiet-round';
+const ROUND_HOLD_MS = 30 * 60 * 1000;   // left longer than this, the round lets go
+const ROUND_LISTEN_MS = 20 * 1000;      // three slow breaths, sitting still
+const ROUND_WALK_MS = 20;               // seconds of strolling that close it
+const ROUND_SIT_WAIT_MS = 2 * 60 * 1000;  // a step two never held longer than this
+const ROUND_STROLL_HOLD_MS = 3 * 60 * 1000;
+const ROUND_STEPS = {
+  light: { label: 'Light a lamp', hint: 'The shrine up the steps, a brass stand, or a clay lamp on the pool.' },
+  sit: { label: 'Sit and listen', hint: 'Any bench, mat or the floor underfoot. Sit as long as you like.' },
+  stroll: { label: 'Stroll the courtyard', hint: 'Walk anywhere — the water, the garden, the terrace.' },
+};
+const round = { step: null, at: 0, stepAt: 0, sitFrom: 0, listenDone: false, walked: 0, seated: false };
+
+const roundEl = document.querySelector('#round');
+const roundStepEl = document.querySelector('#round-step');
+const roundHintEl = document.querySelector('#round-hint');
+const roundEndBtn = document.querySelector('#round-end');
+
+function roundStore() {
+  try {
+    localStorage.setItem(ROUND_KEY, JSON.stringify({ step: round.step, at: round.at }));
+  } catch { /* private mode */ }
+}
+
+function roundForget() {
+  round.step = null;
+  round.at = 0;
+  round.stepAt = 0;
+  round.sitFrom = 0;
+  round.listenDone = false;
+  round.walked = 0;
+  if (roundEl) roundEl.classList.remove('on');
+  try { localStorage.removeItem(ROUND_KEY); } catch { /* private mode */ }
+}
+
+function roundHint() {
+  if (!round.step) return '';
+  if (round.step === 'sit' && round.seated) {
+    return round.listenDone
+      ? 'Stay as long as you like. The courtyard keeps its own sound.'
+      : 'Three slow breaths — in … and out. Your footsteps have stopped.';
+  }
+  return ROUND_STEPS[round.step].hint;
+}
+
+function roundPaint() {
+  if (!round.step || !roundEl) return;
+  const def = ROUND_STEPS[round.step];
+  if (roundStepEl && roundStepEl.textContent !== def.label) roundStepEl.textContent = def.label;
+  const hint = roundHint();
+  if (roundHintEl && roundHintEl.textContent !== hint) roundHintEl.textContent = hint;
+  roundEl.classList.add('on');
+}
+
+function roundTo(step) {
+  if (!round.step || round.step === step) return;
+  round.step = step;
+  round.stepAt = Date.now();
+  round.sitFrom = 0;
+  round.listenDone = false;
+  round.walked = 0;
+  roundStore();
+  roundPaint();
+}
+
+// entering the grounds: a round kept from the last visit is taken up quietly,
+// one left longer than half an hour is let go without a notice
+function roundBegin() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(ROUND_KEY) || 'null'); } catch { /* private mode */ }
+  const kept = saved && ROUND_STEPS[saved.step] && Number.isFinite(saved.at)
+    && Date.now() - saved.at <= ROUND_HOLD_MS;
+  round.sitFrom = 0;
+  round.listenDone = false;
+  round.walked = 0;
+  round.seated = !!(S.sitting && !S.sitMove);
+  if (kept) {
+    round.step = saved.step;
+    round.at = saved.at;
+  } else {
+    round.step = 'light';
+    round.at = Date.now();
+  }
+  round.stepAt = Date.now();
+  roundStore();
+  roundPaint();
+}
+
+// a lamp lit carries the round from the first step to the sitting — the pool's
+// clay lamp counts the same as the shrine's brass ones
+function roundLit() {
+  if (round.step === 'light') roundTo('sit');
+}
+
+function roundSat() {
+  if (!round.step) return;
+  round.seated = true;
+  if (round.step === 'light') roundTo('sit');
+  round.sitFrom = Date.now();
+  round.listenDone = false;
+  roundPaint();
+}
+
+function roundStood() {
+  if (!round.step) return;
+  round.seated = false;
+  if (round.step === 'sit') {
+    // the listening is done when it has actually been sat through; rising early
+    // simply leaves the sit waiting, with nothing counted against it
+    if (round.sitFrom && Date.now() - round.sitFrom >= ROUND_LISTEN_MS) {
+      roundTo('stroll');
+      showCaption('Stroll the courtyard — the water and the lamps are yours to touch.');
+    } else {
+      round.sitFrom = 0;
+    }
+  }
+  roundPaint();
+}
+
+// the one line the round leaves behind — no score, no percentage, no badge
+function roundFinish() {
+  if (!round.step) return;
+  roundForget();
+  showCaption('Now wander freely.');
+}
+
+function updateRound(dt) {
+  if (!round.step) return;
+  const now = Date.now();
+  if (now - round.at > ROUND_HOLD_MS) { roundForget(); return; }
+
+  const seated = !!S.sitting && !S.sitMove;
+  if (seated !== round.seated) {
+    if (seated) roundSat(); else roundStood();
+    if (!round.step) return;
+  }
+
+  if (round.step === 'sit') {
+    if (seated && round.sitFrom && !round.listenDone && now - round.sitFrom >= ROUND_LISTEN_MS) {
+      round.listenDone = true;
+      roundPaint();
+    }
+    if (!seated && now - round.stepAt > ROUND_SIT_WAIT_MS) roundTo('stroll');
+    return;
+  }
+  if (round.step === 'light') {
+    // a lamp never lit and no seat taken: the offer steps back rather than wait
+    // under the place name for half an hour
+    if (now - round.stepAt > ROUND_SIT_WAIT_MS) roundForget();
+    return;
+  }
+  if (round.step === 'stroll') {
+    if (!seated && S.speed01 > 0.1) round.walked += dt;
+    if (round.walked >= ROUND_WALK_MS || now - round.stepAt > ROUND_STROLL_HOLD_MS) roundFinish();
+  }
+}
+
+if (roundEndBtn) {
+  roundEndBtn.addEventListener('click', () => {
+    if (!round.step) return;
+    roundForget();
+    showCaption('The round is set aside. The evening is yours.');
+  });
 }
 
 /* --------------------------------- sitting -------------------------------- */
@@ -2692,6 +2872,7 @@ const startCard = document.querySelector('#start');
 document.querySelector('#begin').addEventListener('click', () => {
   audio.unlock();
   S.started = true;
+  roundBegin();
   startCard.classList.add('gone');
   setTimeout(() => { startCard.style.display = 'none'; }, 700);
   updateCamera(0.016, true);
@@ -2840,6 +3021,7 @@ function tick(now) {
   }
   refreshAction();
   refreshCaption(now);
+  updateRound(dt);
   syncPoolButton();
 
   if (S.started) {
@@ -2882,13 +3064,14 @@ function boot() {
 }
 
 // a small handle for automated checks (route screenshots, console checks)
-window.__build = 'b37';
+window.__build = 'b38';
 window.__courtyard = {
-  build: 'b37', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
+  build: 'b38', THREE, S, world, camera, visitor, renderer, scene, beginAction, pressAction, audio,
   setCamDist, recenterView, doNamaste, sitHere, aura, refreshAction, nearestStation, STATIONS, zoneName, setHelp,
   makeNameTag, attachNameTag, myName, myNameIndex, myTag, startClimb, pauseClimb, endClimb, stepClimb, climbRoute,
   cast, presencePose, startSharing, setLiveBadge, liveOnline: () => liveOnline,
   updateParikrama, exchangeNamaste, petalBurst, syncPondLamps, setLampBadge, startJourney, setHideOthers,
+  round, roundBegin, roundTo, roundFinish, roundForget, roundPaint, roundHint, updateRound,
   get live() { return live; },
 };
 

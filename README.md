@@ -624,3 +624,46 @@ the wall swing, the pool look-over and the flight slot all run as in b36.
 The ground round the medallion was never at fault — `world.blocked()` is clear at body
 radius on every ring out to 4 m in eight spokes, and the first stone it meets is the
 lantern post at 4.5 m.
+
+## A quiet round (b38)
+
+The sauna-goyo reference the user liked is not a feature but a promise: say at the door
+what this is and how long it takes, keep the order in the map, and when it ends give
+nothing but the room back. Five AIs argued about it on 2026-12-12
+(`work/sauna-goyo-5자회의.md`); the courtyard takes the version that fits it:
+
+- **`A quiet round · 2–3 min`** — `1 Light a lamp → 2 Sit and listen → 3 Stroll the
+  courtyard`, in any order, none of it required. The numbers and the “what you can do
+  here” lines are printed **only** in the start card and in the `?` guide; the HUD line
+  carries the step's name and a way out, never a number, a score, a percentage or a badge.
+- **One line under the place name** (`#round`): the step, a single sentence, and
+  `End round`. Lighting any lamp (the shrine, a brass stand, the terrace, or a clay lamp
+  set on the pool) carries the round to the sitting; a seat alone does too — nothing has
+  to be found first, and the gold button still walks her there.
+- **Sitting is the listening.** When the sit has landed, the line changes to
+  `Three slow breaths — in … and out. Your footsteps have stopped.` After twenty seconds
+  of it, `Stay as long as you like`; standing up then moves the round to the stroll.
+  Rising early counts nothing against anyone — the sit simply waits again. The whole
+  thing is words and one still flame, so a muted phone, reduced motion and a screen
+  reader all follow the same path; nothing animates.
+- **The end is one line.** Twenty seconds of strolling (or three minutes in the step)
+  leaves `Now wander freely.` and the HUD line goes. No completion badge, no percentage.
+- **Two values kept**: `{step, at}` in `localStorage` (`lamp-courtyard-quiet-round`).
+  Inside half an hour a round is taken up quietly where it stood; a stored round older
+  than that is dropped without a word, and a round left running in the tab lets go of
+  itself at thirty minutes. `End round` clears it at once.
+- **No modal on the lamp.** The old first-lamp hint opened a `Sit with the lamps` dialog
+  nine hundred milliseconds after the shrine lamp — the exact “one dialog after another”
+  the meeting ruled out, and it landed right on the new sitting step. It is now a caption,
+  and during a round it is not shown at all because the HUD line already asks for the sit.
+
+Checked in Chromium at 390×844 (and 375×667, 360×640, 430×932, 1440×900): the start card,
+the guide's `1·2·3`, `Light a lamp`, `Sit and listen` seated, `Stroll the courtyard` and
+`Now wander freely` are photographed in `shots/b38/`, and no HUD box overlaps or clips —
+the top mark, the tools, the place pill, the live row, the round line, the caption and the
+controls are measured pairwise (`tools/b38_round.py`). The real buttons are walked too
+(`tools/b38_flow.py`): `End round`, the small sit button alone carrying the round from
+one step to two, and the gold button lighting `lampGateW` and moving on. b36–b37 stay
+green: `tools/b37_cam.py` (every direction 3.10 m from 1.4 s, camYaw 0.00 swing),
+`tools/b36_help_audio.py` (guide closes by ×, scrim and Escape; audio comes back after
+`suspend`), `tools/b36_verify.py` (parapet segments all blocked).
